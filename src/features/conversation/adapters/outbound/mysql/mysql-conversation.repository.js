@@ -3,8 +3,9 @@ import { ConcurrencyError } from '../../../../../shared/domain/errors.js';
 import { fromJson, toJson } from '../../../../../shared/adapters/outbound/mysql/call-procedure.js';
 
 export class MysqlConversationRepository {
-  constructor(routines) {
+  constructor(routines, { lockPool }) {
     this.routines = routines;
+    this.lockPool = lockPool;
   }
 
   async getOrCreate(customerId) {
@@ -25,6 +26,6 @@ export class MysqlConversationRepository {
       } finally {
         await this.routines.fn({ released: { name: 'fn_conversation_unlock', params: [conversationId] } }, connection);
       }
-    });
+    }, this.lockPool);
   }
 }

@@ -11,9 +11,11 @@ import { MysqlProcessedEventRepository } from '../../src/features/channels/messe
 import { MysqlBusinessCalendar } from '../../src/shared/adapters/outbound/mysql/mysql-business-calendar.js';
 import { resetDatabase } from './mysql.js';
 
-export async function createMysqlWorld({ reset = true } = {}) {
+export async function createMysqlWorld({ reset = true, poolSize } = {}) {
   const config = reset ? await resetDatabase() : (await import('./mysql.js')).testConfig().mysql;
-  const pool = createMysqlPool(config);
+  const settings = { ...config, poolSize: poolSize ?? config.poolSize };
+  const pool = createMysqlPool(settings);
+  const lockPool = createMysqlPool(settings);
   const routines = new MysqlRoutines(pool);
   return {
     pool,
@@ -21,14 +23,14 @@ export async function createMysqlWorld({ reset = true } = {}) {
     products: new MysqlProductRepository(routines),
     orders: new MysqlOrderRepository(routines),
     customers: new MysqlCustomerRepository(routines),
-    conversations: new MysqlConversationRepository(routines),
+    conversations: new MysqlConversationRepository(routines, { lockPool }),
     messages: new MysqlMessageRepository(routines),
     processedEvents: new MysqlProcessedEventRepository(routines),
     pendingQuestions: new MysqlPendingQuestionRepository(routines),
     faqs: new MysqlFaqRepository(routines),
     calendar: new MysqlBusinessCalendar(routines),
     async close() {
-      await pool.end();
+      await Promise.all([pool.end(), lockPool.end()]);
     }
   };
 }

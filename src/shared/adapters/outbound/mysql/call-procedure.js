@@ -64,8 +64,8 @@ export class MysqlRoutines {
     }
   }
 
-  async withConnection(work) {
-    const connection = await this.pool.getConnection();
+  async withConnection(work, pool = this.pool) {
+    const connection = await pool.getConnection();
     try {
       return await work(connection);
     } finally {

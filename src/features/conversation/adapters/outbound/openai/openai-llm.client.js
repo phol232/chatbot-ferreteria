@@ -25,7 +25,7 @@ function toInput(items) {
 }
 
 export class OpenAILlmClient {
-  constructor({ client, model, maxOutputTokens = 1200 }) {
+  constructor({ client, model, maxOutputTokens = 4000 }) {
     this.client = client;
     this.model = model;
     this.maxOutputTokens = maxOutputTokens;
