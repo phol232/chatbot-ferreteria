@@ -22,8 +22,11 @@ async function main() {
     logger
   });
   if (command === 'status') {
-    const rows = await runner.status();
-    console.table(rows);
+    console.table(await runner.status());
+    return;
+  }
+  if (command === 'history') {
+    console.table(await runner.history(args[0]));
     return;
   }
   if (command === 'up') {
@@ -33,7 +36,7 @@ async function main() {
     }
     return;
   }
-  throw new Error(`Unknown command "${command}". Use up, status or new <name>.`);
+  throw new Error(`Unknown command "${command}". Use up, status, history [script] or new <name>.`);
 }
 
 main().catch((error) => {

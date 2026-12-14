@@ -4,9 +4,13 @@ import { join } from 'node:path';
 import mysql from 'mysql2/promise';
 
 const VERSIONED = /^V(\d{4,})__([a-z0-9_]+)\.sql$/;
-const REPEATABLE = /^R__([a-z0-9_]+)\.sql$/;
+const ROUTINE_FILE = /^([a-z0-9_]+)\.sql$/;
 const ROUTINE = /^\s*CREATE\s+(PROCEDURE|FUNCTION)\s+`?([A-Za-z0-9_]+)`?/i;
 const LOCK_NAME = 'schema_migrations';
+const ROUTINE_FOLDERS = [
+  { folder: 'functions', kind: 'FUNCTION', prefix: 'fn_' },
+  { folder: 'procedures', kind: 'PROCEDURE', prefix: 'sp_' }
+];
 
 export class MigrationError extends Error {}
 
@@ -19,33 +23,52 @@ async function listSql(dir) {
   return entries.filter((name) => name.endsWith('.sql')).sort();
 }
 
-export async function loadScripts(baseDir) {
-  const migrationsDir = join(baseDir, 'migrations');
-  const routinesDir = join(baseDir, 'routines');
-  const versioned = [];
-  for (const file of await listSql(migrationsDir)) {
+async function loadVersioned(baseDir) {
+  const dir = join(baseDir, 'migrations');
+  const scripts = [];
+  for (const file of await listSql(dir)) {
     const match = VERSIONED.exec(file);
     if (!match) throw new MigrationError(`Invalid versioned migration name: ${file}`);
-    const content = await readFile(join(migrationsDir, file), 'utf8');
-    versioned.push({ type: 'V', script: file, version: Number(match[1]), name: match[2], content, checksum: checksum(content) });
+    const content = await readFile(join(dir, file), 'utf8');
+    scripts.push({ type: 'V', script: `migrations/${file}`, version: Number(match[1]), name: match[2], content, checksum: checksum(content) });
   }
-  versioned.sort((a, b) => a.version - b.version);
-  for (let index = 1; index < versioned.length; index += 1) {
-    if (versioned[index].version === versioned[index - 1].version) {
-      throw new MigrationError(`Duplicated migration version ${versioned[index].version}`);
+  scripts.sort((a, b) => a.version - b.version);
+  for (let index = 1; index < scripts.length; index += 1) {
+    if (scripts[index].version === scripts[index - 1].version) {
+      throw new MigrationError(`Duplicated migration version ${scripts[index].version}`);
     }
   }
-  const repeatable = [];
-  for (const file of await listSql(routinesDir)) {
-    const match = REPEATABLE.exec(file);
-    if (!match) throw new MigrationError(`Invalid repeatable migration name: ${file}`);
-    const content = await readFile(join(routinesDir, file), 'utf8');
-    const routine = ROUTINE.exec(content);
-    if (!routine) throw new MigrationError(`${file} must contain exactly one CREATE PROCEDURE or CREATE FUNCTION`);
-    if (routine[2] !== match[1]) throw new MigrationError(`${file} defines ${routine[2]}, expected ${match[1]}`);
-    repeatable.push({ type: 'R', script: file, version: null, name: match[1], kind: routine[1].toUpperCase(), content, checksum: checksum(content) });
+  return scripts;
+}
+
+async function loadRoutines(baseDir) {
+  const scripts = [];
+  for (const { folder, kind, prefix } of ROUTINE_FOLDERS) {
+    const dir = join(baseDir, 'schema', folder);
+    for (const file of await listSql(dir)) {
+      const match = ROUTINE_FILE.exec(file);
+      if (!match || !match[1].startsWith(prefix)) {
+        throw new MigrationError(`Invalid ${kind.toLowerCase()} file name: schema/${folder}/${file} (expected ${prefix}<name>.sql)`);
+      }
+      const content = await readFile(join(dir, file), 'utf8');
+      const routine = ROUTINE.exec(content);
+      if (!routine) throw new MigrationError(`schema/${folder}/${file} must contain exactly one CREATE ${kind}`);
+      if (routine[1].toUpperCase() !== kind) throw new MigrationError(`schema/${folder}/${file} defines a ${routine[1].toUpperCase()}, expected a ${kind}`);
+      if (routine[2] !== match[1]) throw new MigrationError(`schema/${folder}/${file} defines ${routine[2]}, expected ${match[1]}`);
+      scripts.push({ type: 'R', script: `schema/${folder}/${file}`, version: null, name: match[1], kind, content, checksum: checksum(content) });
+    }
   }
-  return { versioned, repeatable };
+  return scripts;
+}
+
+export async function loadScripts(baseDir) {
+  return { versioned: await loadVersioned(baseDir), routines: await loadRoutines(baseDir) };
+}
+
+function routineFromScript(script) {
+  const folder = ROUTINE_FOLDERS.find(({ folder }) => script.startsWith(`schema/${folder}/`));
+  if (!folder) return null;
+  return { kind: folder.kind, name: script.slice(`schema/${folder.folder}/`.length, -'.sql'.length) };
 }
 
 export class MigrationRunner {
@@ -73,11 +96,13 @@ export class MigrationRunner {
       version INT UNSIGNED NULL,
       script VARCHAR(255) NOT NULL,
       type ENUM('V','R') NOT NULL,
+      action ENUM('apply','drop') NOT NULL DEFAULT 'apply',
       checksum CHAR(64) NOT NULL,
       applied_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
       execution_ms INT UNSIGNED NOT NULL DEFAULT 0,
       success TINYINT(1) NOT NULL,
-      UNIQUE KEY uq_schema_migrations_script (script)
+      UNIQUE KEY uq_schema_migrations_script_checksum (script, checksum, action),
+      KEY ix_schema_migrations_script (script, id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
     return connection;
   }
@@ -97,64 +122,99 @@ export class MigrationRunner {
     }
   }
 
-  async #applied(connection) {
-    const [rows] = await connection.query('SELECT script, type, checksum, success FROM schema_migrations');
-    return new Map(rows.map((row) => [row.script, row]));
+  async #history(connection) {
+    const [rows] = await connection.query('SELECT script, type, action, checksum, success, applied_at FROM schema_migrations ORDER BY id');
+    const byScript = new Map();
+    for (const row of rows) {
+      const entry = byScript.get(row.script) ?? { rows: [], lastSuccess: null };
+      entry.rows.push(row);
+      if (row.success === 1) entry.lastSuccess = row;
+      byScript.set(row.script, entry);
+    }
+    return byScript;
+  }
+
+  #versionedState(script, entry) {
+    const successful = entry?.rows.filter((row) => row.success === 1) ?? [];
+    if (successful.some((row) => row.checksum === script.checksum)) return 'applied';
+    if (successful.length > 0) return 'checksum-mismatch';
+    if (entry) return 'failed';
+    return 'pending';
+  }
+
+  #routineState(script, entry) {
+    const last = entry?.lastSuccess;
+    if (!last || last.action === 'drop') return entry?.rows.length ? 'failed' : 'pending';
+    return last.checksum === script.checksum ? 'applied' : 'changed';
+  }
+
+  #removedRoutines(routines, history) {
+    const present = new Set(routines.map((script) => script.script));
+    const removed = [];
+    for (const [script, entry] of history) {
+      if (entry.rows[0].type !== 'R' || present.has(script)) continue;
+      if (entry.lastSuccess?.action !== 'apply') continue;
+      const routine = routineFromScript(script);
+      if (routine) removed.push({ type: 'R', script, version: null, ...routine, checksum: checksum(''), drop: true });
+    }
+    return removed;
   }
 
   async status() {
-    const { versioned, repeatable } = await loadScripts(this.baseDir);
+    const { versioned, routines } = await loadScripts(this.baseDir);
     return this.#withLock(async (connection) => {
-      const applied = await this.#applied(connection);
-      return [...versioned, ...repeatable].map((script) => {
-        const row = applied.get(script.script);
-        let state = 'pending';
-        if (row && row.success === 1) {
-          if (row.checksum === script.checksum) state = 'applied';
-          else state = script.type === 'V' ? 'checksum-mismatch' : 'outdated';
-        } else if (row) {
-          state = 'failed';
-        }
-        return { type: script.type, script: script.script, state };
-      });
+      const history = await this.#history(connection);
+      return [
+        ...versioned.map((script) => ({ type: 'V', script: script.script, state: this.#versionedState(script, history.get(script.script)) })),
+        ...routines.map((script) => ({ type: 'R', script: script.script, state: this.#routineState(script, history.get(script.script)) })),
+        ...this.#removedRoutines(routines, history).map((script) => ({ type: 'R', script: script.script, state: 'removed' }))
+      ];
+    });
+  }
+
+  async history(script) {
+    return this.#withLock(async (connection) => {
+      const [rows] = await connection.query(
+        'SELECT script, type, action, checksum, success, execution_ms, applied_at FROM schema_migrations WHERE ? IS NULL OR script = ? ORDER BY id',
+        [script ?? null, script ?? null]
+      );
+      return rows;
     });
   }
 
   async migrate() {
-    const { versioned, repeatable } = await loadScripts(this.baseDir);
+    const { versioned, routines } = await loadScripts(this.baseDir);
     return this.#withLock(async (connection) => {
-      const applied = await this.#applied(connection);
-      for (const script of versioned) {
-        const row = applied.get(script.script);
-        if (row && row.success === 1 && row.checksum !== script.checksum) {
-          throw new MigrationError(`Checksum mismatch for applied migration ${script.script}. Versioned migrations are immutable: create a new one.`);
-        }
+      const history = await this.#history(connection);
+      const mismatched = versioned.filter((script) => this.#versionedState(script, history.get(script.script)) === 'checksum-mismatch');
+      if (mismatched.length > 0) {
+        throw new MigrationError(`Checksum mismatch for applied migration ${mismatched.map((script) => script.script).join(', ')}. Versioned migrations are immutable: create a new one.`);
       }
       const pending = [
-        ...versioned.filter((script) => applied.get(script.script)?.success !== 1),
-        ...repeatable.filter((script) => {
-          const row = applied.get(script.script);
-          return !row || row.success !== 1 || row.checksum !== script.checksum;
-        })
+        ...versioned.filter((script) => this.#versionedState(script, history.get(script.script)) !== 'applied'),
+        ...routines.filter((script) => this.#routineState(script, history.get(script.script)) !== 'applied'),
+        ...this.#removedRoutines(routines, history)
       ];
       for (const script of pending) {
         await this.#apply(connection, script);
       }
-      this.logger.info({ applied: pending.map((script) => script.script), pending: 0 }, `${pending.length} migration(s) applied, 0 pending`);
+      this.logger.info({ applied: pending.map((script) => script.script) }, `${pending.length} change(s) applied, 0 pending`);
       return pending.map((script) => script.script);
     });
   }
 
   async #apply(connection, script) {
-    if (script.content.trim() === '') throw new MigrationError(`${script.script} is empty`);
+    if (!script.drop && script.content.trim() === '') throw new MigrationError(`${script.script} is empty`);
     const started = performance.now();
     try {
       if (script.type === 'R') {
         await connection.query(`DROP ${script.kind} IF EXISTS \`${script.name}\``);
       }
-      await connection.query(script.content);
+      if (!script.drop) {
+        await connection.query(script.content);
+      }
       await this.#record(connection, script, 1, performance.now() - started);
-      this.logger.info({ script: script.script }, 'migration applied');
+      this.logger.info({ script: script.script, action: script.drop ? 'drop' : 'apply' }, 'schema change applied');
     } catch (error) {
       await this.#record(connection, script, 0, performance.now() - started);
       throw new MigrationError(`Migration ${script.script} failed: ${error.message}`, { cause: error });
@@ -163,11 +223,11 @@ export class MigrationRunner {
 
   async #record(connection, script, success, elapsed) {
     await connection.query(
-      `INSERT INTO schema_migrations (version, script, type, checksum, execution_ms, success)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE checksum = VALUES(checksum), execution_ms = VALUES(execution_ms),
+      `INSERT INTO schema_migrations (version, script, type, action, checksum, execution_ms, success)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), execution_ms = VALUES(execution_ms),
          success = VALUES(success), applied_at = CURRENT_TIMESTAMP(3)`,
-      [script.version, script.script, script.type, script.checksum, Math.round(elapsed), success]
+      [script.version, script.script, script.type, script.drop ? 'drop' : 'apply', script.checksum, Math.round(elapsed), success]
     );
   }
 
@@ -186,7 +246,7 @@ export class MigrationRunner {
   static async createVersioned(baseDir, name) {
     const slug = String(name ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
     if (!slug) throw new MigrationError('A migration name is required: pnpm migrate:new <name>');
-    const { versioned } = await loadScripts(baseDir);
+    const versioned = await loadVersioned(baseDir);
     const next = (versioned.at(-1)?.version ?? 0) + 1;
     const file = join(baseDir, 'migrations', `V${String(next).padStart(4, '0')}__${slug}.sql`);
     await writeFile(file, '', { flag: 'wx' });

@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "migrate": "node --env-file-if-exists=.env scripts/migrate.js up",
     "migrate:status": "node --env-file-if-exists=.env scripts/migrate.js status",
+    "migrate:history": "node --env-file-if-exists=.env scripts/migrate.js history",
     "migrate:new": "node scripts/migrate.js new",
     "sync:knowledge": "node --env-file-if-exists=.env scripts/sync-knowledge.js",
     "eval": "node --env-file-if-exists=.env scripts/run-evals.js",
