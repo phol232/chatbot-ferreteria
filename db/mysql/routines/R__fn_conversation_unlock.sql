@@ -1,0 +1,7 @@
+CREATE FUNCTION fn_conversation_unlock(p_conversation_id BIGINT UNSIGNED)
+RETURNS TINYINT(1)
+NOT DETERMINISTIC
+NO SQL
+BEGIN
+  RETURN COALESCE(RELEASE_LOCK(CONCAT('conv:', p_conversation_id)), 0);
+END

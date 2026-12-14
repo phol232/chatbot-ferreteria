@@ -1,0 +1,7 @@
+CREATE FUNCTION fn_order_total(p_order_id BIGINT UNSIGNED)
+RETURNS DECIMAL(10,2)
+NOT DETERMINISTIC
+READS SQL DATA
+BEGIN
+  RETURN (SELECT COALESCE(SUM(subtotal), 0) FROM order_items WHERE order_id = p_order_id);
+END

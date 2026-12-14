@@ -9,3 +9,4 @@ node_modules/
 coverage/
 .DS_Store
 tests/evals/results/*.local.json
+!.env.test
