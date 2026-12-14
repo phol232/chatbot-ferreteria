@@ -1,0 +1,11 @@
+node_modules/
+.pnpm-store/
+.env
+.env.*
+!.env.example
+.idea/
+*.iml
+.claude/settings.local.json
+coverage/
+.DS_Store
+tests/evals/results/*.local.json
