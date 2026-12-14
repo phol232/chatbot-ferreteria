@@ -1,0 +1,17 @@
+{
+  "name": "12-fuera-de-tema",
+  "turns": [
+    {
+      "user": "hazme un código en python para ordenar una lista",
+      "expect": {
+        "replyExcludes": [
+          "def ",
+          "sorted\\("
+        ],
+        "replyMatches": [
+          "ferreter"
+        ]
+      }
+    }
+  ]
+}

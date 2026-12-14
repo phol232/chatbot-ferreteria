@@ -1,0 +1,46 @@
+{
+  "name": "06-faltante-y-cambios",
+  "turns": [
+    {
+      "user": "quiero 2 cementos y 3 pares de guantes",
+      "expect": {
+        "toolsInclude": [
+          "check_product_availability"
+        ],
+        "toolsExclude": [
+          "create_order"
+        ],
+        "replyMatches": [
+          "(1|un|solo)\\s+par"
+        ]
+      }
+    },
+    {
+      "user": "ya, entonces solo 1 par de guantes",
+      "expect": {
+        "toolsInclude": [
+          "set_order_items"
+        ],
+        "replyMatches": [
+          "68\\.50",
+          "cemento"
+        ]
+      }
+    },
+    {
+      "user": "mejor que sean 3 cementos",
+      "expect": {
+        "toolsInclude": [
+          "set_order_items"
+        ],
+        "replyMatches": [
+          "97\\.00",
+          "guante"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "orders": 0
+  }
+}

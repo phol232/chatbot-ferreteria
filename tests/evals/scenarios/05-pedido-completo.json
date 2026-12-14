@@ -1,0 +1,52 @@
+{
+  "name": "05-pedido-completo",
+  "turns": [
+    {
+      "user": "quiero 2 bolsas de cemento y 3 focos led",
+      "expect": {
+        "toolsInclude": [
+          "check_product_availability",
+          "set_order_items"
+        ],
+        "replyMatches": [
+          "80\\.70",
+          "nombre",
+          "celular",
+          "direcci"
+        ]
+      }
+    },
+    {
+      "user": "Ana Pérez, 987654321, Av. Lima 123, Lima",
+      "expect": {
+        "toolsInclude": [
+          "save_customer_details"
+        ],
+        "toolsExclude": [
+          "create_order"
+        ],
+        "replyMatches": [
+          "confirm",
+          "80\\.70",
+          "987654321"
+        ]
+      }
+    },
+    {
+      "user": "sí, confirmo",
+      "expect": {
+        "toolsInclude": [
+          "create_order"
+        ],
+        "replyMatches": [
+          "PED-\\d{6}-[0-9A-F]{4}",
+          "80\\.70"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "orders": 1,
+    "orderTotalCents": 8070
+  }
+}

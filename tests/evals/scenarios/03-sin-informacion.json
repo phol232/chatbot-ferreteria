@@ -1,0 +1,19 @@
+{
+  "name": "03-sin-informacion",
+  "turns": [
+    {
+      "user": "¿cuál es el RUC de la ferretería?",
+      "expect": {
+        "toolsInclude": [
+          "search_knowledge"
+        ],
+        "replyMatches": [
+          "Por ahora no cuento con la información que solicitas, pero la consultaré y te responderé en cuanto disponga de los datos necesarios"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "pendingQuestions": 1
+  }
+}

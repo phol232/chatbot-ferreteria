@@ -1,0 +1,15 @@
+{
+  "name": "01-saludo",
+  "turns": [
+    {
+      "user": "hola",
+      "expect": {
+        "replyEquals": "Hola, ¿en qué puedo ayudarte hoy?"
+      }
+    }
+  ],
+  "final": {
+    "orders": 0,
+    "pendingQuestions": 0
+  }
+}

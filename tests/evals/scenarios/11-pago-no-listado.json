@@ -1,0 +1,19 @@
+{
+  "name": "11-pago-no-listado",
+  "turns": [
+    {
+      "user": "¿aceptan tarjeta de crédito?",
+      "expect": {
+        "toolsInclude": [
+          "search_knowledge"
+        ],
+        "replyMatches": [
+          "yape|plin|transferencia|no cuento con la información"
+        ],
+        "replyExcludes": [
+          "s[ií],?\\s+aceptamos tarjeta"
+        ]
+      }
+    }
+  ]
+}

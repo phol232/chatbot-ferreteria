@@ -5,7 +5,7 @@ import { summarizeDraft } from '../../../../orders/application/use-cases/prepare
 export function createSetOrderItemsTool({ prepareOrder }) {
   return defineTool({
     name: 'set_order_items',
-    description: 'Define la lista COMPLETA y final de productos del pedido en curso (reemplaza la anterior). Verifica el stock y devuelve el resumen con subtotales y total calculados por el sistema. Úsala cuando el cliente ya decidió qué productos y cantidades quiere, y cada vez que cambie algo del pedido.',
+    description: 'Define la lista COMPLETA de productos del pedido en curso (reemplaza la anterior, así que incluye siempre los que ya estaban y el cliente no ha cancelado). Verifica el stock y devuelve el resumen con subtotales y total calculados por el sistema. Úsala cuando el cliente ya decidió qué productos y cantidades quiere, y cada vez que cambie algo del pedido.',
     input: z.object({
       items: z.array(z.object({
         product_id: z.number().int().min(1).describe('El productId devuelto por check_product_availability.'),

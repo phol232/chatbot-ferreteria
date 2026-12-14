@@ -35,7 +35,8 @@ const sections = {
     QDRANT_URL: z.url(),
     QDRANT_API_KEY: optionalText,
     QDRANT_COLLECTION: z.string().min(1).default('ferreteria_knowledge'),
-    KNOWLEDGE_SCORE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.35)
+    KNOWLEDGE_SCORE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.4),
+    PRODUCT_SCORE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.3)
   }),
   openai: z.object({
     LLM_DRIVER: z.enum(['openai']).default('openai'),
@@ -87,7 +88,8 @@ function shape(name, values) {
         url: values.QDRANT_URL,
         apiKey: values.QDRANT_API_KEY || undefined,
         collection: values.QDRANT_COLLECTION,
-        scoreThreshold: values.KNOWLEDGE_SCORE_THRESHOLD
+        scoreThreshold: values.KNOWLEDGE_SCORE_THRESHOLD,
+        productScoreThreshold: values.PRODUCT_SCORE_THRESHOLD
       };
     case 'openai':
       return {

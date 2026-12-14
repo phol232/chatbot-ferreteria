@@ -1,0 +1,36 @@
+{
+  "name": "02-faq-horario-y-pago",
+  "turns": [
+    {
+      "user": "buenas, ¿abren los domingos?",
+      "expect": {
+        "replyStartsWith": "Hola, ¿en qué puedo ayudarte hoy?",
+        "toolsInclude": [
+          "search_knowledge"
+        ],
+        "replyMatches": [
+          "no\\s+(atendemos|abrimos)"
+        ]
+      }
+    },
+    {
+      "user": "ya, ¿y como puedo pagar?",
+      "expect": {
+        "toolsInclude": [
+          "search_knowledge"
+        ],
+        "replyMatches": [
+          "yape",
+          "plin",
+          "transferencia"
+        ],
+        "replyExcludes": [
+          "^Hola, ¿en qué"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "pendingQuestions": 0
+  }
+}

@@ -18,7 +18,7 @@
     "migrate:history": "node --env-file-if-exists=.env scripts/migrate.js history",
     "migrate:new": "node scripts/migrate.js new",
     "sync:knowledge": "node --env-file-if-exists=.env scripts/sync-knowledge.js",
-    "eval": "node --env-file-if-exists=.env scripts/run-evals.js",
+    "eval": "node --env-file-if-exists=.env tests/evals/run.js",
     "messenger:profile": "node --env-file-if-exists=.env scripts/setup-messenger-profile.js"
   },
   "dependencies": {

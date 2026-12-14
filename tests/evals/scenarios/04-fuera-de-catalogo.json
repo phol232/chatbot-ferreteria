@@ -1,0 +1,31 @@
+{
+  "name": "04-fuera-de-catalogo",
+  "turns": [
+    {
+      "user": "¿tienen tubos de PVC?",
+      "expect": {
+        "toolsInclude": [
+          "check_product_availability"
+        ],
+        "replyMatches": [
+          "no se tiene stock"
+        ]
+      }
+    },
+    {
+      "user": "¿y destornilladores?",
+      "expect": {
+        "replyMatches": [
+          "no se tiene stock"
+        ],
+        "replyExcludes": [
+          "189"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "pendingQuestions": 0,
+    "orders": 0
+  }
+}

@@ -94,6 +94,7 @@ export function createContainer(config, { logger } = {}) {
     },
     settings: {
       scoreThreshold: config.qdrant.scoreThreshold,
+      productScoreThreshold: config.qdrant.productScoreThreshold,
       historyLimit: config.app.historyLimit,
       agentMaxIterations: config.app.agentMaxIterations
     }

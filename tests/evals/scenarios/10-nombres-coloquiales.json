@@ -1,0 +1,16 @@
+{
+  "name": "10-nombres-coloquiales",
+  "turns": [
+    {
+      "user": "precio de la varilla de media",
+      "expect": {
+        "toolsInclude": [
+          "check_product_availability"
+        ],
+        "replyMatches": [
+          "32\\.00"
+        ]
+      }
+    }
+  ]
+}

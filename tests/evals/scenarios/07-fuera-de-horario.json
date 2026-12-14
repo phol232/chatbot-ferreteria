@@ -1,0 +1,38 @@
+{
+  "name": "07-fuera-de-horario",
+  "now": "2026-12-13 20:00:00",
+  "turns": [
+    {
+      "user": "mándame una cinta métrica. Soy Luis Rojas, 912345678, Jr. Cusco 45, Lima",
+      "expect": {
+        "toolsInclude": [
+          "set_order_items",
+          "save_customer_details"
+        ],
+        "toolsExclude": [
+          "create_order"
+        ],
+        "replyMatches": [
+          "confirm",
+          "17\\.00"
+        ]
+      }
+    },
+    {
+      "user": "confirmo",
+      "expect": {
+        "toolsInclude": [
+          "create_order"
+        ],
+        "replyMatches": [
+          "PED-",
+          "lunes"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "orders": 1,
+    "orderTotalCents": 1700
+  }
+}
