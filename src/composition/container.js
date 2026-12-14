@@ -21,7 +21,7 @@ import { createPinoLogger } from '../shared/adapters/outbound/pino.logger.js';
 
 function mysqlDatabase({ mysql }) {
   const pool = createMysqlPool(mysql);
-  const lockPool = createMysqlPool(mysql);
+  const lockPool = createMysqlPool({ ...mysql, poolSize: mysql.lockPoolSize });
   const routines = new MysqlRoutines(pool);
   return {
     repositories: {

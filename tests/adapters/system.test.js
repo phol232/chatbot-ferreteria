@@ -36,6 +36,11 @@ describe('createContainer', () => {
     }
   });
 
+  it('toma del entorno el tamaño de cada pool', () => {
+    const { mysql } = loadConfig(['mysql'], { ...process.env, MYSQL_POOL_SIZE: '7', MYSQL_LOCK_POOL_SIZE: '45' });
+    assert.deepEqual([mysql.poolSize, mysql.lockPoolSize], [7, 45]);
+  });
+
   it('rechaza un driver desconocido', () => {
     const config = loadConfig();
     assert.throws(() => createContainer({ ...config, mysql: { ...config.mysql, driver: 'oracle' } }, { logger: createPinoLogger({ level: 'silent' }) }), /Driver de base de datos no soportado/);

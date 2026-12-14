@@ -21,6 +21,7 @@ const sections = {
     MYSQL_USER: z.string().min(1),
     MYSQL_PASSWORD: z.string().min(1),
     MYSQL_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+    MYSQL_LOCK_POOL_SIZE: z.coerce.number().int().min(1).max(500).default(30),
     MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: z.stringbool().default(true)
   }),
   migrations: z.object({
@@ -71,6 +72,7 @@ function shape(name, values) {
         user: values.MYSQL_USER,
         password: values.MYSQL_PASSWORD,
         poolSize: values.MYSQL_POOL_SIZE,
+        lockPoolSize: values.MYSQL_LOCK_POOL_SIZE,
         allowPublicKeyRetrieval: values.MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL
       };
     case 'migrations':
