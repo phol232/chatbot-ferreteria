@@ -30,6 +30,12 @@ import { createCreateOrderTool } from '../features/conversation/application/agen
 import { createRegisterUnansweredQuestionTool } from '../features/conversation/application/agent/tools/register-unanswered-question.tool.js';
 import { ProcessIncomingMessage } from '../features/conversation/application/use-cases/process-incoming-message.use-case.js';
 
+import { ChannelSenderPort } from '../features/conversation/application/ports/outbound/channel-sender.port.js';
+import { GetConversationHistory } from '../features/conversation/application/use-cases/get-conversation-history.use-case.js';
+import { GetOrderByCode } from '../features/orders/application/use-cases/get-order-by-code.use-case.js';
+import { ListPendingQuestions } from '../features/knowledge/application/use-cases/list-pending-questions.use-case.js';
+import { HandleMessengerEvent } from '../features/channels/messenger/application/use-cases/handle-messenger-event.use-case.js';
+
 export function buildApplication({ adapters, settings }) {
   const products = ProductRepositoryPort.assert(adapters.products);
   const orders = OrderRepositoryPort.assert(adapters.orders);
@@ -79,8 +85,19 @@ export function buildApplication({ adapters, settings }) {
     historyLimit: settings.historyLimit
   });
 
+  const queries = {
+    getConversationHistory: new GetConversationHistory({ messageRepository: messages }),
+    getOrderByCode: new GetOrderByCode({ orderRepository: orders }),
+    listPendingQuestions: new ListPendingQuestions({ pendingQuestionRepository: pendingQuestions })
+  };
+  const handleMessengerEvent = adapters.channelSender
+    ? new HandleMessengerEvent({ processedEventRepository: processedEvents, processIncomingMessage, channelSender: ChannelSenderPort.assert(adapters.channelSender), logger })
+    : null;
+
   return {
     processIncomingMessage,
+    queries,
+    handleMessengerEvent,
     syncKnowledge,
     searchKnowledge,
     checkAvailability,

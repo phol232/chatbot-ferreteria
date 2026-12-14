@@ -78,12 +78,17 @@ export function createContainer(config, { logger } = {}) {
   const vectors = pick(VECTOR_DRIVERS, config.qdrant.driver, 'vectores')(config);
   const models = pick(LLM_DRIVERS, config.openai.driver, 'modelo')(config);
 
+  const channelSender = config.meta.enabled
+    ? new GraphApiSender({ pageAccessToken: config.meta.pageAccessToken, graphApiVersion: config.meta.graphApiVersion, logger: log })
+    : null;
+
   const application = buildApplication({
     adapters: {
       ...database.repositories,
       vectorStore: vectors.vectorStore,
       embedder: models.embedder,
       llmClient: models.llmClient,
+      channelSender,
       clock: new SystemClock({ timeZone: config.app.businessTimeZone }),
       logger: log
     },
@@ -93,10 +98,6 @@ export function createContainer(config, { logger } = {}) {
       agentMaxIterations: config.app.agentMaxIterations
     }
   });
-
-  const channelSender = config.meta.enabled
-    ? new GraphApiSender({ pageAccessToken: config.meta.pageAccessToken, graphApiVersion: config.meta.graphApiVersion, logger: log })
-    : null;
 
   return {
     ...application,

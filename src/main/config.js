@@ -9,6 +9,8 @@ const sections = {
     PORT: port.default(3000),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
     API_KEY: z.string().min(12),
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10000).default(60),
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
     TZ_BUSINESS: z.string().default('America/Lima'),
     HISTORY_LIMIT: z.coerce.number().int().min(2).max(100).default(20),
     AGENT_MAX_ITERATIONS: z.coerce.number().int().min(1).max(10).default(5)
@@ -59,6 +61,8 @@ function shape(name, values) {
         port: values.PORT,
         logLevel: values.LOG_LEVEL,
         apiKey: values.API_KEY,
+        rateLimitPerMinute: values.RATE_LIMIT_PER_MINUTE,
+        trustProxyHops: values.TRUST_PROXY_HOPS,
         businessTimeZone: values.TZ_BUSINESS,
         historyLimit: values.HISTORY_LIMIT,
         agentMaxIterations: values.AGENT_MAX_ITERATIONS
