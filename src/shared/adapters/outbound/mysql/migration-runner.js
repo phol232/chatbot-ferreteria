@@ -14,6 +14,15 @@ const ROUTINE_FOLDERS = [
 
 export class MigrationError extends Error {}
 
+export const STATE_LABELS = Object.freeze({
+  applied: 'aplicada',
+  pending: 'pendiente',
+  changed: 'modificada',
+  failed: 'fallida',
+  'checksum-mismatch': 'checksum distinto',
+  removed: 'eliminada'
+});
+
 function checksum(content) {
   return createHash('sha256').update(content.replace(/\r\n/g, '\n')).digest('hex');
 }
@@ -28,14 +37,14 @@ async function loadVersioned(baseDir) {
   const scripts = [];
   for (const file of await listSql(dir)) {
     const match = VERSIONED.exec(file);
-    if (!match) throw new MigrationError(`Invalid versioned migration name: ${file}`);
+    if (!match) throw new MigrationError(`Nombre de migración versionada inválido: ${file} (se espera V0001__nombre.sql)`);
     const content = await readFile(join(dir, file), 'utf8');
     scripts.push({ type: 'V', script: `migrations/${file}`, version: Number(match[1]), name: match[2], content, checksum: checksum(content) });
   }
   scripts.sort((a, b) => a.version - b.version);
   for (let index = 1; index < scripts.length; index += 1) {
     if (scripts[index].version === scripts[index - 1].version) {
-      throw new MigrationError(`Duplicated migration version ${scripts[index].version}`);
+      throw new MigrationError(`La versión de migración ${scripts[index].version} está duplicada`);
     }
   }
   return scripts;
@@ -48,13 +57,13 @@ async function loadRoutines(baseDir) {
     for (const file of await listSql(dir)) {
       const match = ROUTINE_FILE.exec(file);
       if (!match || !match[1].startsWith(prefix)) {
-        throw new MigrationError(`Invalid ${kind.toLowerCase()} file name: schema/${folder}/${file} (expected ${prefix}<name>.sql)`);
+        throw new MigrationError(`Nombre de archivo inválido: schema/${folder}/${file} (se espera ${prefix}<nombre>.sql)`);
       }
       const content = await readFile(join(dir, file), 'utf8');
       const routine = ROUTINE.exec(content);
-      if (!routine) throw new MigrationError(`schema/${folder}/${file} must contain exactly one CREATE ${kind}`);
-      if (routine[1].toUpperCase() !== kind) throw new MigrationError(`schema/${folder}/${file} defines a ${routine[1].toUpperCase()}, expected a ${kind}`);
-      if (routine[2] !== match[1]) throw new MigrationError(`schema/${folder}/${file} defines ${routine[2]}, expected ${match[1]}`);
+      if (!routine) throw new MigrationError(`schema/${folder}/${file} debe contener exactamente un CREATE ${kind}`);
+      if (routine[1].toUpperCase() !== kind) throw new MigrationError(`schema/${folder}/${file} define un ${routine[1].toUpperCase()} y se esperaba un ${kind}`);
+      if (routine[2] !== match[1]) throw new MigrationError(`schema/${folder}/${file} define ${routine[2]} y se esperaba ${match[1]}`);
       scripts.push({ type: 'R', script: `schema/${folder}/${file}`, version: null, name: match[1], kind, content, checksum: checksum(content) });
     }
   }
@@ -111,7 +120,7 @@ export class MigrationRunner {
     const connection = await this.#connect();
     try {
       const [[{ acquired }]] = await connection.query('SELECT GET_LOCK(?, ?) AS acquired', [LOCK_NAME, this.lockTimeoutSeconds]);
-      if (acquired !== 1) throw new MigrationError('Could not acquire the migration lock');
+      if (acquired !== 1) throw new MigrationError('No se pudo obtener el bloqueo de migraciones');
       try {
         return await work(connection);
       } finally {
@@ -168,7 +177,7 @@ export class MigrationRunner {
         ...versioned.map((script) => ({ type: 'V', script: script.script, state: this.#versionedState(script, history.get(script.script)) })),
         ...routines.map((script) => ({ type: 'R', script: script.script, state: this.#routineState(script, history.get(script.script)) })),
         ...this.#removedRoutines(routines, history).map((script) => ({ type: 'R', script: script.script, state: 'removed' }))
-      ];
+      ].map((entry) => ({ tipo: entry.type, archivo: entry.script, estado: STATE_LABELS[entry.state] }));
     });
   }
 
@@ -188,7 +197,7 @@ export class MigrationRunner {
       const history = await this.#history(connection);
       const mismatched = versioned.filter((script) => this.#versionedState(script, history.get(script.script)) === 'checksum-mismatch');
       if (mismatched.length > 0) {
-        throw new MigrationError(`Checksum mismatch for applied migration ${mismatched.map((script) => script.script).join(', ')}. Versioned migrations are immutable: create a new one.`);
+        throw new MigrationError(`El checksum no coincide en la migración ya aplicada ${mismatched.map((script) => script.script).join(', ')}. Las migraciones versionadas son inmutables: crea una nueva.`);
       }
       const pending = [
         ...versioned.filter((script) => this.#versionedState(script, history.get(script.script)) !== 'applied'),
@@ -198,13 +207,13 @@ export class MigrationRunner {
       for (const script of pending) {
         await this.#apply(connection, script);
       }
-      this.logger.info({ applied: pending.map((script) => script.script) }, `${pending.length} change(s) applied, 0 pending`);
+      this.logger.info({ applied: pending.map((script) => script.script) }, `${pending.length} cambio(s) aplicado(s), 0 pendientes`);
       return pending.map((script) => script.script);
     });
   }
 
   async #apply(connection, script) {
-    if (!script.drop && script.content.trim() === '') throw new MigrationError(`${script.script} is empty`);
+    if (!script.drop && script.content.trim() === '') throw new MigrationError(`${script.script} está vacío`);
     const started = performance.now();
     try {
       if (script.type === 'R') {
@@ -214,10 +223,10 @@ export class MigrationRunner {
         await connection.query(script.content);
       }
       await this.#record(connection, script, 1, performance.now() - started);
-      this.logger.info({ script: script.script, action: script.drop ? 'drop' : 'apply' }, 'schema change applied');
+      this.logger.info({ script: script.script, action: script.drop ? 'drop' : 'apply' }, 'cambio de esquema aplicado');
     } catch (error) {
       await this.#record(connection, script, 0, performance.now() - started);
-      throw new MigrationError(`Migration ${script.script} failed: ${error.message}`, { cause: error });
+      throw new MigrationError(`Falló la migración ${script.script}: ${error.message}`, { cause: error });
     }
   }
 
@@ -237,7 +246,7 @@ export class MigrationRunner {
       await connection.query('CREATE USER IF NOT EXISTS ?@? IDENTIFIED BY ?', [user, host, password]);
       await connection.query('ALTER USER ?@? IDENTIFIED BY ?', [user, host, password]);
       await connection.query(`GRANT EXECUTE ON \`${this.database}\`.* TO ?@?`, [user, host]);
-      this.logger.info({ user, grants: ['EXECUTE'] }, 'application database user ensured');
+      this.logger.info({ user, grants: ['EXECUTE'] }, 'usuario de base de datos de la aplicación verificado');
     } finally {
       await connection.end();
     }
@@ -245,7 +254,7 @@ export class MigrationRunner {
 
   static async createVersioned(baseDir, name) {
     const slug = String(name ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-    if (!slug) throw new MigrationError('A migration name is required: pnpm migrate:new <name>');
+    if (!slug) throw new MigrationError('Falta el nombre de la migración: pnpm migrate:new <nombre>');
     const versioned = await loadVersioned(baseDir);
     const next = (versioned.at(-1)?.version ?? 0) + 1;
     const file = join(baseDir, 'migrations', `V${String(next).padStart(4, '0')}__${slug}.sql`);

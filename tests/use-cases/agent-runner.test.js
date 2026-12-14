@@ -11,8 +11,8 @@ const echo = defineTool({
   description: 'Echo',
   input: z.object({ value: z.number().int().min(1) }),
   async execute({ value }) {
-    if (value === 13) throw new DomainError('UNLUCKY', 'Unlucky number');
-    if (value === 99) throw new Error('database password leaked in message');
+    if (value === 13) throw new DomainError('UNLUCKY', 'Número de mala suerte');
+    if (value === 99) throw new Error('contraseña de base de datos filtrada en el mensaje');
     return { echoed: value };
   }
 });
@@ -48,7 +48,7 @@ describe('AgentRunner', () => {
     await agent.run({ instructions: 'x', history: [], userMessage: 'hola', context: {} });
     const [result] = llmClient.lastToolResults();
     assert.equal(result.error.code, 'TOOL_FAILED');
-    assert.doesNotMatch(JSON.stringify(result), /password/);
+    assert.doesNotMatch(JSON.stringify(result), /contraseña/);
   });
 
   it('forces a final answer without tools after the iteration limit', async () => {

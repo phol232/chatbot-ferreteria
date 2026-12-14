@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../shared/application/validation.js';
 
 const port = z.coerce.number().int().min(1).max(65535);
 const optionalText = z.string().trim().optional().default('');
@@ -100,7 +100,7 @@ function shape(name, values) {
         enabled: Boolean(values.PAGE_ACCESS_TOKEN && values.APP_SECRET && values.VERIFY_TOKEN)
       };
     default:
-      throw new Error(`Unknown config section: ${name}`);
+      throw new Error(`Sección de configuración desconocida: ${name}`);
   }
 }
 
@@ -118,7 +118,7 @@ export function loadConfig(names = Object.keys(sections), env = process.env) {
     }
   }
   if (issues.length > 0) {
-    throw new Error(`Invalid configuration:\n  ${issues.join('\n  ')}`);
+    throw new Error(`Configuración inválida:\n  ${issues.join('\n  ')}`);
   }
   return Object.freeze(config);
 }

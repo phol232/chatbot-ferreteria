@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../../../../shared/application/validation.js';
 
 const KEPT_KEYWORDS = new Set(['type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'description', 'anyOf', 'minimum', 'maximum', 'minItems', 'maxItems', 'pattern']);
 

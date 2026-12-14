@@ -11,7 +11,7 @@ async function main() {
   if (command === 'new') {
     const config = loadConfig(['mysql'], { MYSQL_HOST: 'unused', MYSQL_DATABASE: 'unused', MYSQL_USER: 'unused', MYSQL_PASSWORD: 'unused', ...process.env });
     const file = await MigrationRunner.createVersioned(join(fileURLToPath(new URL('../db/', import.meta.url)), config.mysql.driver), args.join('_'));
-    logger.info({ file }, 'migration created');
+    logger.info({ file }, 'migración creada');
     return;
   }
   const { mysql, migrations } = loadConfig(['mysql', 'migrations']);
@@ -36,10 +36,10 @@ async function main() {
     }
     return;
   }
-  throw new Error(`Unknown command "${command}". Use up, status, history [script] or new <name>.`);
+  throw new Error(`Comando desconocido "${command}". Usa up, status, history [script] o new <nombre>.`);
 }
 
 main().catch((error) => {
-  logger.fatal({ err: error }, 'migration failed');
+  logger.fatal({ err: error }, 'falló la migración');
   process.exitCode = 1;
 });

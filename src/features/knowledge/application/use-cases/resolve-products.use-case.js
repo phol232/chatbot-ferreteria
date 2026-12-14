@@ -19,7 +19,7 @@ export class ResolveProducts {
         return { query, candidates: hits.map((hit) => ({ productId: hit.payload.sourceId, name: hit.payload.name, score: Number(hit.score.toFixed(3)) })) };
       }));
     } catch (error) {
-      this.logger.warn({ err: error }, 'vector product resolution failed, using full-text fallback');
+      this.logger.warn({ err: error }, 'falló la identificación de productos por vectores, se usa la búsqueda de texto completo');
       return Promise.all(texts.map(async (query) => ({
         query,
         candidates: (await this.productRepository.search(query, this.candidates)).map((product) => ({ productId: product.id, name: product.name, score: null }))

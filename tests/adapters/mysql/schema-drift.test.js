@@ -70,7 +70,7 @@ describe('db/mysql/schema/schema.sql', () => {
     const expected = await describeDatabase(fromMigrations);
     const actual = await describeDatabase(fromSchema);
     for (const section of Object.keys(catalogQueries)) {
-      assert.deepEqual(actual[section], expected[section], `schema.sql is out of date in ${section}: update it together with the new migration`);
+      assert.deepEqual(actual[section], expected[section], `schema.sql está desactualizado en ${section}: actualízalo junto con la nueva migración`);
     }
   });
 });

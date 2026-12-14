@@ -140,8 +140,8 @@ export function repositoryContracts(name, createWorld) {
         const customer = await world.customers.upsertByChannel('api', 'lock-error');
         const conversation = await world.conversations.getOrCreate(customer.id);
         await assert.rejects(world.conversations.withLock(conversation.id, async () => {
-          throw new Error('boom');
-        }), /boom/);
+          throw new Error('fallo simulado');
+        }), /fallo simulado/);
         assert.equal(await world.conversations.withLock(conversation.id, async () => 'free', { timeoutSeconds: 1 }), 'free');
       });
     });

@@ -188,7 +188,7 @@ describe('ProcessIncomingMessage: orders', () => {
 
 describe('ProcessIncomingMessage: resilience and context', () => {
   it('answers with a courtesy message when the model fails', async () => {
-    const { app, world } = await createHarness({ steps: [new Error('OpenAI down')] });
+    const { app, world } = await createHarness({ steps: [new Error('OpenAI caído')] });
     const result = await send(app, 'hola');
     assert.equal(result.reply, `${GREETING}\n\n${TECHNICAL_ISSUE}`);
     assert.equal(result.fallback, true);

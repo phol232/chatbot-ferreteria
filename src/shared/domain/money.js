@@ -1,11 +1,11 @@
 export function toCents(value) {
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new TypeError(`Invalid amount: ${value}`);
+    if (!Number.isFinite(value)) throw new TypeError(`Monto inválido: ${value}`);
     return Math.round(value * 100);
   }
   const text = String(value).trim();
   const match = /^(-)?(\d+)(?:\.(\d{1,2}))?$/.exec(text);
-  if (!match) throw new TypeError(`Invalid amount: ${value}`);
+  if (!match) throw new TypeError(`Monto inválido: ${value}`);
   const cents = Number(match[2]) * 100 + Number((match[3] ?? '0').padEnd(2, '0'));
   return match[1] ? -cents : cents;
 }

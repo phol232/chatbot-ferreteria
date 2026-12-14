@@ -25,7 +25,7 @@ db/mysql/
 
 Comandos:
 - `pnpm migrate`: aplica lo pendiente.
-- `pnpm migrate:status`: estado de cada archivo (`applied`, `pending`, `changed`, `failed`, `checksum-mismatch`, `removed`).
+- `pnpm migrate:status`: estado de cada archivo (aplicada, pendiente, modificada, fallida, checksum distinto, eliminada).
 - `pnpm migrate:history [script]`: todas las versiones aplicadas de un archivo.
 - `pnpm migrate:new <nombre>`: crea la siguiente migración vacía.
 

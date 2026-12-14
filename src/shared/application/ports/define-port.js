@@ -5,7 +5,7 @@ export function definePort(name, methods) {
     assert(adapter) {
       const missing = port.methods.filter((method) => typeof adapter?.[method] !== 'function');
       if (missing.length > 0) {
-        throw new TypeError(`${adapter?.constructor?.name ?? 'Adapter'} does not implement ${name}: missing ${missing.join(', ')}`);
+        throw new TypeError(`${adapter?.constructor?.name ?? 'El adaptador'} no implementa ${name}: faltan ${missing.join(', ')}`);
       }
       return adapter;
     }

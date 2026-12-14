@@ -34,7 +34,7 @@ export function normalizeContact(partial = {}) {
     }
   }
   if (Object.keys(errors).length > 0) {
-    throw new ValidationError('Invalid contact details', errors);
+    throw new ValidationError('Los datos de contacto no son válidos', errors);
   }
   return Object.freeze(contact);
 }

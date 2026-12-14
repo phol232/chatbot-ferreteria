@@ -68,7 +68,7 @@ export class HashingEmbedder {
 
   async embed(texts) {
     this.calls += 1;
-    if (this.failing) throw new Error('embedder unavailable');
+    if (this.failing) throw new Error('embedder no disponible');
     return texts.map((text) => {
       const vector = new Array(this.dimensions).fill(0);
       for (const term of terms(text)) {
@@ -109,7 +109,7 @@ export class ScriptedLlmClient {
   async respond(request) {
     this.requests.push(structuredClone({ ...request, tools: request.tools.map((tool) => tool.name) }));
     const step = this.steps.shift();
-    if (step === undefined) throw new Error('ScriptedLlmClient has no more steps');
+    if (step === undefined) throw new Error('ScriptedLlmClient no tiene más pasos');
     if (step instanceof Error) throw step;
     if (typeof step === 'function') return step(request);
     if (step.delayMs) await sleep(step.delayMs);

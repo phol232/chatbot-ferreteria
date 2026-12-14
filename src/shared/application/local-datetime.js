@@ -2,7 +2,7 @@ const pad = (value) => String(value).padStart(2, '0');
 
 function parse(localDateTime) {
   const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(localDateTime);
-  if (!match) throw new TypeError(`Invalid local date time: ${localDateTime}`);
+  if (!match) throw new TypeError(`Fecha y hora local inválida: ${localDateTime}`);
   const [, year, month, day, hour, minute, second = '00'] = match;
   return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second)));
 }

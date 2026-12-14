@@ -33,7 +33,7 @@ export class ProcessIncomingMessage {
       );
     } catch (error) {
       if (error instanceof ConcurrencyError) {
-        log.warn({ conversationId: conversation.id }, 'conversation busy');
+        log.warn({ conversationId: conversation.id }, 'la conversación está ocupada');
         return { reply: TECHNICAL_ISSUE, conversationId: conversation.id, customerId: customer.id, fallback: true };
       }
       throw error;
@@ -77,7 +77,7 @@ export class ProcessIncomingMessage {
         context
       });
     } catch (error) {
-      log.error({ err: error, conversationId: conversation.id }, 'agent failed');
+      log.error({ err: error, conversationId: conversation.id }, 'falló el agente');
       const reply = firstContact ? `${GREETING}\n\n${TECHNICAL_ISSUE}` : TECHNICAL_ISSUE;
       await this.messageRepository.append(conversation.id, { role: 'assistant', content: reply });
       return { ...base, reply, toolsUsed: [], fallback: true };
@@ -99,7 +99,7 @@ export class ProcessIncomingMessage {
     const registered = result.toolEvents.some((event) => event.name === REGISTER_UNANSWERED_QUESTION && event.ok);
     if (containsNoInformation(reply) && !registered) {
       await this.registerUnansweredQuestion.execute({ conversationId: conversation.id, question: text });
-      log.info({ conversationId: conversation.id }, 'unanswered question registered by guard');
+      log.info({ conversationId: conversation.id }, 'consulta sin respuesta registrada por la guarda');
     }
 
     await this.conversationRepository.saveState(conversation.id, context.state);

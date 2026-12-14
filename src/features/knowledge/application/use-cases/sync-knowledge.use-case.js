@@ -27,7 +27,7 @@ export class SyncKnowledge {
     const stale = [...existing.keys()].filter((id) => !current.has(id));
     if (stale.length > 0) await this.vectorStore.delete(stale);
     const summary = { total: documents.length, embedded: changed.length, unchanged: documents.length - changed.length, deleted: stale.length };
-    this.logger.info(summary, 'knowledge synchronized');
+    this.logger.info(summary, 'base de conocimiento sincronizada');
     return summary;
   }
 }

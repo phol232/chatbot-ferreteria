@@ -4,7 +4,7 @@ import { createAvailabilityLine } from '../../../src/features/catalog/domain/ava
 import { createPlacedOrder } from '../../../src/features/orders/domain/order.js';
 import { createCustomer } from '../../../src/features/customers/domain/customer.js';
 import { ConversationState } from '../../../src/features/conversation/domain/conversation-state.js';
-import { ConcurrencyError, DomainError, InsufficientStockError } from '../../../src/shared/domain/errors.js';
+import { ConcurrencyError, DomainError, InsufficientStockError, NotFoundError } from '../../../src/shared/domain/errors.js';
 import { toCents } from '../../../src/shared/domain/money.js';
 import { FAQS, HOLIDAYS, PRODUCTS } from '../fixtures/catalog.js';
 
@@ -83,10 +83,10 @@ export class InMemoryOrderRepository {
 
   async create({ customerId, contact, items }) {
     if (!contact?.fullName || !contact?.phone || !contact?.address) {
-      throw new DomainError('MISSING_CUSTOMER_DETAILS', 'Full name, phone and address are required');
+      throw new DomainError('MISSING_CUSTOMER_DETAILS', 'Se requieren el nombre completo, el celular y la dirección de entrega');
     }
     if (!Array.isArray(items) || items.length === 0 || items.some((item) => !(item.quantity > 0))) {
-      throw new DomainError('INVALID_ITEMS', 'The order items are invalid');
+      throw new DomainError('INVALID_ITEMS', 'Los productos del pedido no son válidos');
     }
     const lines = await this.products.checkAvailability(items);
     if (!lines.every((line) => line.available)) throw new InsufficientStockError(lines);
@@ -146,7 +146,7 @@ export class InMemoryCustomerRepository {
 
   async updateContact(customerId, contact) {
     const row = this.store.customers.find((customer) => customer.id === customerId);
-    if (!row) throw new DomainError('CUSTOMER_NOT_FOUND', 'Customer not found');
+    if (!row) throw new NotFoundError('el cliente');
     for (const field of ['fullName', 'phone', 'address']) {
       if (contact[field]) row[field] = contact[field];
     }
@@ -176,7 +176,7 @@ export class InMemoryConversationRepository {
 
   async saveState(conversationId, state) {
     const row = this.store.conversations.find((conversation) => conversation.id === conversationId);
-    if (!row) throw new DomainError('CONVERSATION_NOT_FOUND', 'Conversation not found');
+    if (!row) throw new NotFoundError('la conversación');
     row.state = structuredClone(state.toJSON());
   }
 
@@ -254,7 +254,7 @@ export class InMemoryPendingQuestionRepository {
 
   async add(conversationId, question) {
     const conversation = this.store.conversations.find((row) => row.id === conversationId);
-    if (!conversation) throw new DomainError('CONVERSATION_NOT_FOUND', 'Conversation not found');
+    if (!conversation) throw new NotFoundError('la conversación');
     const row = { id: this.store.nextId(), conversationId, customerId: conversation.customerId, question: question.trim(), status: 'pending', answer: null, createdAt: new Date(), answeredAt: null };
     this.store.pendingQuestions.push(row);
     return { ...row };

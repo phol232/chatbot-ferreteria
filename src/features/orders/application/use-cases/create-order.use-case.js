@@ -13,18 +13,18 @@ export class CreateOrder {
 
   async execute({ customerId, contact, draft, confirmedByCustomer }) {
     if (confirmedByCustomer !== true) {
-      throw new DomainError('CONFIRMATION_REQUIRED', 'The customer must explicitly confirm the final summary first');
+      throw new DomainError('CONFIRMATION_REQUIRED', 'El cliente debe confirmar explícitamente el resumen final antes de registrar el pedido');
     }
     if (draft.isEmpty) {
-      throw new DomainError('EMPTY_ORDER', 'There are no products in the order');
+      throw new DomainError('EMPTY_ORDER', 'El pedido no tiene productos');
     }
     const missing = missingContactFields(contact);
     if (missing.length > 0) {
-      throw new DomainError('MISSING_CUSTOMER_DETAILS', 'Customer details are incomplete', { missing });
+      throw new DomainError('MISSING_CUSTOMER_DETAILS', 'Faltan datos de contacto del cliente', { missing });
     }
     const order = await this.orderRepository.create({ customerId, contact, items: draft.toOrderItems() });
     const { isOpen, nextOpening } = await this.businessCalendar.status(this.clock.businessLocal().dateTime);
-    this.logger.info({ orderCode: order.code, customerId, totalCents: order.totalCents }, 'order created');
+    this.logger.info({ orderCode: order.code, customerId, totalCents: order.totalCents }, 'pedido registrado');
     return {
       order,
       summary: {

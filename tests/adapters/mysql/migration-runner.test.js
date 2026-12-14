@@ -91,15 +91,15 @@ describe('MigrationRunner', () => {
 
   it('aborts when an applied versioned migration was modified', async () => {
     await writeFile(join(dir, 'migrations', 'V0002__seed.sql'), "INSERT INTO items (name) VALUES ('changed');");
-    await assert.rejects(runnerFor(dir).migrate(), (error) => error instanceof MigrationError && /Checksum mismatch/.test(error.message));
+    await assert.rejects(runnerFor(dir).migrate(), (error) => error instanceof MigrationError && /El checksum no coincide/.test(error.message));
     await writeFile(join(dir, 'migrations', 'V0002__seed.sql'), "INSERT INTO items (name) VALUES ('b');");
   });
 
   it('records a failed migration, stops, and retries it once fixed', async () => {
     await writeFile(join(dir, 'migrations', 'V0004__broken.sql'), 'CREATE TABLE broken (;');
-    await assert.rejects(runnerFor(dir).migrate(), /V0004__broken.sql failed/);
+    await assert.rejects(runnerFor(dir).migrate(), /Falló la migración migrations\/V0004__broken.sql/);
     const status = await runnerFor(dir).status();
-    assert.equal(status.find((entry) => entry.script === 'migrations/V0004__broken.sql').state, 'failed');
+    assert.equal(status.find((entry) => entry.archivo === 'migrations/V0004__broken.sql').estado, 'fallida');
     await writeFile(join(dir, 'migrations', 'V0004__broken.sql'), 'CREATE TABLE broken (id INT PRIMARY KEY);');
     assert.deepEqual(await runnerFor(dir).migrate(), ['migrations/V0004__broken.sql']);
   });
@@ -112,10 +112,10 @@ describe('MigrationRunner', () => {
   it('rejects routines in the wrong folder or with a mismatched name', async () => {
     const other = await scratch();
     await writeFile(join(other, 'schema', 'procedures', 'sp_a.sql'), 'CREATE PROCEDURE sp_b() SELECT 1');
-    await assert.rejects(runnerFor(other).migrate(), /defines sp_b, expected sp_a/);
+    await assert.rejects(runnerFor(other).migrate(), /define sp_b y se esperaba sp_a/);
     await rm(join(other, 'schema', 'procedures', 'sp_a.sql'));
     await writeFile(join(other, 'schema', 'functions', 'fn_a.sql'), 'CREATE PROCEDURE fn_a() SELECT 1');
-    await assert.rejects(runnerFor(other).migrate(), /expected a FUNCTION/);
+    await assert.rejects(runnerFor(other).migrate(), /se esperaba un FUNCTION/);
     await rm(other, { recursive: true, force: true });
   });
 });

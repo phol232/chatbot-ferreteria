@@ -27,7 +27,7 @@ export class SearchKnowledge {
       const results = hits.map((hit) => toResult(hit.payload, hit.score));
       return { found: results.length > 0, source: 'vector', results };
     } catch (error) {
-      this.logger.warn({ err: error }, 'vector search failed, using full-text fallback');
+      this.logger.warn({ err: error }, 'falló la búsqueda vectorial, se usa la búsqueda de texto completo');
       return this.#fallback(text, type);
     }
   }

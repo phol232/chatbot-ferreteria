@@ -56,7 +56,7 @@ export class OrderDraft {
 
   changeQuantity(productId, quantity) {
     if (!this.#items.some((line) => line.productId === Number(productId))) {
-      throw new DomainError('ITEM_NOT_IN_ORDER', 'The product is not part of the order', { productId });
+      throw new DomainError('ITEM_NOT_IN_ORDER', 'El producto no forma parte del pedido', { productId });
     }
     return new OrderDraft(this.#items.map((line) => (line.productId === Number(productId) ? { ...line, quantity } : line)));
   }

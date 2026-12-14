@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../../../../../shared/application/validation.js';
 import { defineTool } from '../tool.js';
 
 export const REGISTER_UNANSWERED_QUESTION = 'register_unanswered_question';

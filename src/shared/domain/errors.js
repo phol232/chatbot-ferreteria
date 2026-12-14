@@ -16,13 +16,13 @@ export class ValidationError extends AppError {
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = 'Unauthorized') {
+  constructor(message = 'No autorizado') {
     super('UNAUTHORIZED', message, { status: 401 });
   }
 }
 
 export class NotFoundError extends AppError {
-  constructor(resource, message = `${resource} not found`) {
+  constructor(resource, message = `No se encontró ${resource}`) {
     super('NOT_FOUND', message, { status: 404, details: { resource } });
   }
 }
@@ -35,12 +35,12 @@ export class DomainError extends AppError {
 
 export class InsufficientStockError extends DomainError {
   constructor(lines = []) {
-    super('INSUFFICIENT_STOCK', 'There is not enough stock for some products', { lines }, { status: 409 });
+    super('INSUFFICIENT_STOCK', 'No hay stock suficiente para algunos productos', { lines }, { status: 409 });
   }
 }
 
 export class ConcurrencyError extends AppError {
-  constructor(message = 'The resource is busy, try again') {
+  constructor(message = 'El recurso está ocupado, inténtalo nuevamente') {
     super('BUSY', message, { status: 409 });
   }
 }

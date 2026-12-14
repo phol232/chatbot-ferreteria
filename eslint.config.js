@@ -5,7 +5,7 @@ const coreBoundary = {
   patterns: [
     {
       group: ['express', 'mysql2', 'mysql2/*', 'openai', 'openai/*', '@qdrant/*', 'pino', 'pino-http', 'helmet', 'express-rate-limit', '**/adapters/**', '**/composition/**', '**/main/**'],
-      message: 'domain and application layers must not depend on infrastructure.'
+      message: 'Las capas de dominio y aplicación no pueden depender de infraestructura.'
     }
   ]
 };

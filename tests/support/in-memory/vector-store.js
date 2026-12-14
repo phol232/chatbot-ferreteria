@@ -20,7 +20,7 @@ export class InMemoryVectorStore {
 
   async upsert(points) {
     for (const point of points) {
-      if (point.vector.length !== this.dimensions) throw new Error(`Expected ${this.dimensions} dimensions`);
+      if (point.vector.length !== this.dimensions) throw new Error(`Se esperaban ${this.dimensions} dimensiones`);
       this.points.set(point.id, structuredClone(point));
     }
   }
