@@ -24,7 +24,7 @@ export default [
       'no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrors: 'none' }],
       'prefer-const': 'error',
       'no-var': 'error',
-      eqeqeq: ['error', 'always']
+      eqeqeq: ['error', 'always', { null: 'ignore' }]
     }
   },
   {
