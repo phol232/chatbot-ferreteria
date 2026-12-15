@@ -20,18 +20,18 @@ export function splitMessage(text, limit = MESSENGER_TEXT_LIMIT) {
 export class GraphApiSender {
   constructor({ pageAccessToken, graphApiVersion, fetchImpl = fetch, wait = sleep, logger, maxAttempts = 3, baseUrl = 'https://graph.facebook.com' }) {
     this.pageAccessToken = pageAccessToken;
-    this.url = `${baseUrl}/${graphApiVersion}/me/messages`;
+    this.url = `${baseUrl}/${graphApiVersion}/me`;
     this.fetch = fetchImpl;
     this.wait = wait;
     this.logger = logger;
     this.maxAttempts = maxAttempts;
   }
 
-  async #post(body) {
+  async #post(path, body) {
     for (let attempt = 1; ; attempt += 1) {
       let response;
       try {
-        response = await this.fetch(`${this.url}?access_token=${encodeURIComponent(this.pageAccessToken)}`, {
+        response = await this.fetch(`${this.url}/${path}?access_token=${encodeURIComponent(this.pageAccessToken)}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(body),
@@ -53,13 +53,17 @@ export class GraphApiSender {
     }
   }
 
+  async setProfile(profile) {
+    return this.#post('messenger_profile', profile);
+  }
+
   async sendTyping(recipientId, on = true) {
-    await this.#post({ recipient: { id: recipientId }, sender_action: on ? 'typing_on' : 'typing_off' });
+    await this.#post('messages', { recipient: { id: recipientId }, sender_action: on ? 'typing_on' : 'typing_off' });
   }
 
   async sendText(recipientId, text) {
     for (const chunk of splitMessage(text)) {
-      await this.#post({ recipient: { id: recipientId }, messaging_type: 'RESPONSE', message: { text: chunk } });
+      await this.#post('messages', { recipient: { id: recipientId }, messaging_type: 'RESPONSE', message: { text: chunk } });
     }
   }
 }

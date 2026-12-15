@@ -49,7 +49,7 @@ const sections = {
     PAGE_ACCESS_TOKEN: optionalText,
     APP_SECRET: optionalText,
     VERIFY_TOKEN: optionalText,
-    GRAPH_API_VERSION: z.string().regex(/^v\d+\.\d+$/).default('v24.0')
+    GRAPH_API_VERSION: z.string().regex(/^v\d+\.\d+$/).default('v27.0')
   })
 };
 

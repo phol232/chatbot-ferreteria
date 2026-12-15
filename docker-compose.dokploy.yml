@@ -1,0 +1,92 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3040
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRUST_PROXY_HOPS: 1
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+      API_KEY: ${API_KEY:?falta API_KEY}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ferreteria}
+      MYSQL_USER: ${MYSQL_USER:-chatbot_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?falta MYSQL_PASSWORD}
+      MYSQL_MIGRATION_USER: root
+      MYSQL_MIGRATION_PASSWORD: ${MYSQL_MIGRATION_PASSWORD:?falta MYSQL_MIGRATION_PASSWORD}
+      MYSQL_POOL_SIZE: ${MYSQL_POOL_SIZE:-10}
+      MYSQL_LOCK_POOL_SIZE: ${MYSQL_LOCK_POOL_SIZE:-30}
+      QDRANT_URL: http://qdrant:6333
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?falta OPENAI_API_KEY}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      KNOWLEDGE_SCORE_THRESHOLD: ${KNOWLEDGE_SCORE_THRESHOLD:-0.40}
+      PRODUCT_SCORE_THRESHOLD: ${PRODUCT_SCORE_THRESHOLD:-0.30}
+      PAGE_ACCESS_TOKEN: ${PAGE_ACCESS_TOKEN:-}
+      APP_SECRET: ${APP_SECRET:-}
+      VERIFY_TOKEN: ${VERIFY_TOKEN:-}
+      GRAPH_API_VERSION: ${GRAPH_API_VERSION:-v27.0}
+      TZ_BUSINESS: ${TZ_BUSINESS:-America/Lima}
+    expose:
+      - "3040"
+    networks:
+      - backend
+      - dokploy-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_MIGRATION_PASSWORD:?falta MYSQL_MIGRATION_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ferreteria}
+      TZ: UTC
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--max-connections=${MYSQL_MAX_CONNECTIONS:-200}"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    volumes:
+      - qdrant-data:/qdrant/storage
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  backend:
+    internal: true
+  dokploy-network:
+    external: true
+
+volumes:
+  mysql-data:
+  qdrant-data:

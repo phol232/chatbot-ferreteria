@@ -10,3 +10,5 @@ coverage/
 .DS_Store
 tests/evals/results/*.local.json
 !.env.test
+.ai/
+Examen_*.md

@@ -36,6 +36,13 @@ describe('GraphApiSender', () => {
     assert.deepEqual(requests[1].body.recipient, { id: 'psid-1' });
   });
 
+  it('configura el perfil de Messenger en su propio endpoint', async () => {
+    const { api, requests } = sender([]);
+    await api.setProfile({ get_started: { payload: 'GET_STARTED' } });
+    assert.match(requests[0].url, /\/v24\.0\/me\/messenger_profile\?/);
+    assert.deepEqual(requests[0].body, { get_started: { payload: 'GET_STARTED' } });
+  });
+
   it('reintenta ante 429, 5xx y fallos de red', async () => {
     const { api, requests, waits } = sender([429, 'red', 200]);
     await api.sendText('p', 'hola');
