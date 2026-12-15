@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { toLocalDateTime } from '../../src/shared/application/local-datetime.js';
 
@@ -72,7 +72,7 @@ export class HashingEmbedder {
     return texts.map((text) => {
       const vector = new Array(this.dimensions).fill(0);
       for (const term of terms(text)) {
-        const bucket = createHash('md5').update(term).digest().readUInt32BE(0) % this.dimensions;
+        const bucket = createHash('sha256').update(term).digest().readUInt32BE(0) % this.dimensions;
         vector[bucket] += 1;
       }
       return vector;
@@ -80,7 +80,7 @@ export class HashingEmbedder {
   }
 }
 
-export function toolCall(name, args, callId = `call_${name}_${Math.random().toString(36).slice(2, 8)}`) {
+export function toolCall(name, args, callId = `call_${name}_${randomUUID().slice(0, 8)}`) {
   return { callId, name, arguments: JSON.stringify(args) };
 }
 

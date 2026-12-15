@@ -1,0 +1,49 @@
+{
+  "name": "16-estado-y-cancelacion-de-pedido",
+  "turns": [
+    {
+      "user": "mándame 1 cinta métrica, soy Ana Pérez, 987654321, ana@example.com, Av. Lima 123, Lima",
+      "expect": {
+        "toolsInclude": [
+          "set_order_items"
+        ]
+      }
+    },
+    {
+      "user": "sí, confirmo",
+      "expect": {
+        "toolsInclude": [
+          "create_order"
+        ]
+      }
+    },
+    {
+      "user": "como va mi pedido?",
+      "expect": {
+        "toolsInclude": [
+          "get_my_orders"
+        ],
+        "replyMatches": [
+          "PED-",
+          "17\\.00"
+        ]
+      }
+    },
+    {
+      "user": "quiero cancelar ese pedido, sí, estoy seguro",
+      "expect": {
+        "toolsInclude": [
+          "cancel_order"
+        ],
+        "replyMatches": [
+          "cancel"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "orders": 1,
+    "pendingQuestions": 0,
+    "lastOrderStatus": "cancelled"
+  }
+}

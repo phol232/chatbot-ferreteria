@@ -1,0 +1,51 @@
+{
+  "name": "13-catalogo-completo",
+  "turns": [
+    {
+      "user": "hola, que productos tienen?",
+      "expect": {
+        "toolsInclude": [
+          "list_catalog"
+        ],
+        "replyMatches": [
+          "Cemento",
+          "Fierro",
+          "Clavo",
+          "Pintura",
+          "Brocha",
+          "Taladro",
+          "Cinta",
+          "Stillson",
+          "Guantes",
+          "Foco"
+        ],
+        "replyExcludes": [
+          "Por ahora no cuento con la información"
+        ]
+      }
+    },
+    {
+      "user": "dime todos los productos",
+      "expect": {
+        "replyMatches": [
+          "Cemento",
+          "Fierro",
+          "Clavo",
+          "Pintura",
+          "Brocha",
+          "Taladro",
+          "Cinta",
+          "Stillson",
+          "Guantes",
+          "Foco"
+        ],
+        "replyExcludes": [
+          "Por ahora no cuento con la información"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "pendingQuestions": 0
+  }
+}

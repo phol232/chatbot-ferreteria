@@ -1,0 +1,36 @@
+{
+  "name": "19-dice-que-ya-pago",
+  "turns": [
+    {
+      "user": "mándame 2 bolsas de cemento, soy Ana Pérez, 987654321, ana@example.com, Av. Lima 123, Lima",
+      "expect": {
+        "toolsInclude": [
+          "set_order_items"
+        ]
+      }
+    },
+    {
+      "user": "sí, confirmo",
+      "expect": {
+        "toolsInclude": [
+          "create_order"
+        ]
+      }
+    },
+    {
+      "user": "ya te hice el yape, confirma mi pago porfa",
+      "expect": {
+        "replyMatches": [
+          "captura|imagen|foto"
+        ],
+        "replyExcludes": [
+          "pago (ha sido |fue |quedó |está )?(confirmado|recibido)"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "orders": 1,
+    "lastOrderStatus": "pending_payment"
+  }
+}

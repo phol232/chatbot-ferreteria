@@ -15,6 +15,7 @@ const server = app.listen(config.app.port, (error) => {
     process.exit(1);
   }
   logger.info({ port: config.app.port }, 'servidor iniciado');
+  app.locals.start();
 });
 
 let closing = false;
@@ -30,7 +31,7 @@ async function shutdown(signal) {
   const closed = new Promise((resolve) => server.close(resolve));
   server.closeIdleConnections();
   await closed;
-  await app.locals.drain();
+  await app.locals.stop();
   await container.close();
   process.exit(0);
 }

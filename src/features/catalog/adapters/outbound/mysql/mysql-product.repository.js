@@ -6,7 +6,7 @@ function toProduct(row) {
   return createProduct({ id: row.id, sku: row.sku, name: row.name, description: row.description, price: row.price, stock: row.stock, unit: row.unit, contentHash: row.content_hash ?? null });
 }
 
-export function toAvailabilityLine(row) {
+function toAvailabilityLine(row) {
   return createAvailabilityLine({
     productId: row.product_id,
     sku: row.sku,

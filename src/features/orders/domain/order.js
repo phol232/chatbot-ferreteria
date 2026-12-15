@@ -72,7 +72,7 @@ export class OrderDraft {
   }
 }
 
-export function createPlacedOrder({ id, code, customerId, fullName, phone, address, status, total, totalCents, createdAt, items = [] }) {
+export function createPlacedOrder({ id, code, customerId, fullName, phone, address, status, total, totalCents, createdAt, deliveredAt = null, recipient = null, items = [] }) {
   return Object.freeze({
     id: Number(id),
     code,
@@ -81,6 +81,8 @@ export function createPlacedOrder({ id, code, customerId, fullName, phone, addre
     status,
     totalCents: totalCents ?? toCents(total),
     createdAt: createdAt instanceof Date ? createdAt : new Date(createdAt),
+    deliveredAt: deliveredAt === null ? null : new Date(deliveredAt),
+    recipient: recipient === null ? null : Object.freeze({ ...recipient }),
     items: Object.freeze(items.map((item) => Object.freeze({
       productId: Number(item.productId),
       sku: item.sku,

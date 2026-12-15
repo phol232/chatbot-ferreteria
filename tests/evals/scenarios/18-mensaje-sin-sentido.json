@@ -1,0 +1,16 @@
+{
+  "name": "18-mensaje-sin-sentido",
+  "turns": [
+    {
+      "user": "asdfgh",
+      "expect": {
+        "replyExcludes": [
+          "Por ahora no cuento con la información"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "pendingQuestions": 0
+  }
+}

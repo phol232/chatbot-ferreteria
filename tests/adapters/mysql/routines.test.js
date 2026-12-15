@@ -19,6 +19,9 @@ async function call(sql, params = []) {
   }
 }
 
+const CREATE_ORDER = 'CALL sp_order_create(?, NULL, NULL, ?, ?, ?, ?, NULL, NULL)';
+const orderParams = (customerId, name, items) => [customerId, name, '987654321', 'Av. Lima 123', items];
+
 describe('MySQL routines', () => {
   before(async () => {
     db = await resetDatabase();
@@ -71,10 +74,10 @@ describe('MySQL routines', () => {
 
   it('creates an order, discounts stock and computes the total', async () => {
     const [[customer]] = await call('CALL sp_customer_upsert(?, ?)', ['api', 'buyer']);
-    const [[order], items] = await call('CALL sp_order_create(?, ?, ?, ?, ?)', [customer.id, 'Ana Pérez', '987654321', 'Av. Lima 123', JSON.stringify([
+    const [[order], items] = await call(CREATE_ORDER, orderParams(customer.id, 'Ana Pérez', JSON.stringify([
       { product_id: 1, quantity: 2 },
       { product_id: 10, quantity: 1 }
-    ])]);
+    ])));
     assert.match(order.code, /^PED-\d{6}-[0-9A-F]{4}$/);
     assert.equal(order.total, '64.90');
     assert.equal(items.length, 2);
@@ -87,10 +90,10 @@ describe('MySQL routines', () => {
   it('rejects an order with insufficient stock and rolls everything back', async () => {
     const [[customer]] = await call('CALL sp_customer_upsert(?, ?)', ['api', 'greedy']);
     await assert.rejects(
-      call('CALL sp_order_create(?, ?, ?, ?, ?)', [customer.id, 'Luis', '912345678', 'Jr. Cusco 45', JSON.stringify([
+      call(CREATE_ORDER, orderParams(customer.id, 'Luis', JSON.stringify([
         { product_id: 2, quantity: 1 },
         { product_id: 9, quantity: 5 }
-      ])]),
+      ]))),
       (error) => error.sqlState === '45000' && error.sqlMessage === 'INSUFFICIENT_STOCK'
     );
     const [rows] = await call('CALL sp_product_check_availability(?)', [JSON.stringify([{ product_id: 2, quantity: 1 }])]);
@@ -98,14 +101,14 @@ describe('MySQL routines', () => {
   });
 
   it('rejects invalid items and missing customer details', async () => {
-    await assert.rejects(call('CALL sp_order_create(1, ?, ?, ?, ?)', ['A', '9', 'B', '[]']), /INVALID_ITEMS/);
-    await assert.rejects(call('CALL sp_order_create(1, ?, ?, ?, ?)', ['A', '9', 'B', '[{"product_id":1,"quantity":0}]']), /INVALID_ITEMS/);
-    await assert.rejects(call('CALL sp_order_create(1, ?, ?, ?, ?)', ['', '9', 'B', '[{"product_id":1,"quantity":1}]']), /MISSING_CUSTOMER_DETAILS/);
+    await assert.rejects(call(CREATE_ORDER, orderParams(1, 'A', '[]')), /INVALID_ITEMS/);
+    await assert.rejects(call(CREATE_ORDER, orderParams(1, 'A', '[{"product_id":1,"quantity":0}]')), /INVALID_ITEMS/);
+    await assert.rejects(call(CREATE_ORDER, orderParams(1, '', '[{"product_id":1,"quantity":1}]')), /MISSING_CUSTOMER_DETAILS/);
   });
 
-  it('marks webhook events as processed only once', async () => {
-    const [[first]] = await call('CALL sp_event_mark_processed(?)', ['mid.1']);
-    const [[second]] = await call('CALL sp_event_mark_processed(?)', ['mid.1']);
+  it('encola un evento de Messenger una sola vez', async () => {
+    const [[first]] = await call('CALL sp_inbound_enqueue(?, ?, ?, ?, ?)', ['mid.1', 'psid', 'text', 'hola', null]);
+    const [[second]] = await call('CALL sp_inbound_enqueue(?, ?, ?, ?, ?)', ['mid.1', 'psid', 'text', 'hola', null]);
     assert.equal(first.inserted, 1);
     assert.equal(second.inserted, 0);
   });

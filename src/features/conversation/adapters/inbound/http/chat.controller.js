@@ -1,8 +1,10 @@
+import { MESSAGE_KINDS } from '../../../domain/message-kind.js';
+
 export function createChatController({ processIncomingMessage, getConversationHistory }) {
   return {
     async chat(req, res) {
-      const { userId, message } = req.validated.body;
-      const result = await processIncomingMessage.execute({ channel: 'api', externalId: userId, text: message, requestId: req.id });
+      const { userId, message = '', imageBase64 = null } = req.validated.body;
+      const result = await processIncomingMessage.execute({ channel: 'api', externalId: userId, text: message, kind: imageBase64 ? MESSAGE_KINDS.IMAGE : MESSAGE_KINDS.TEXT, imageBase64, requestId: req.id });
       res.json({ reply: result.reply, conversationId: result.conversationId, toolsUsed: result.toolsUsed ?? [] });
     },
 

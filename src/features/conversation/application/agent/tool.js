@@ -13,6 +13,7 @@ function strict(node) {
       result[key] = strict(value);
     }
   }
+  if (node.type === 'object' && result.required === undefined) result.required = [];
   if (node.exclusiveMinimum !== undefined && result.minimum === undefined) {
     result.minimum = node.type === 'integer' ? node.exclusiveMinimum + 1 : node.exclusiveMinimum;
   }

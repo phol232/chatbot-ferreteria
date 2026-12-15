@@ -39,8 +39,12 @@
           "create_order"
         ],
         "replyMatches": [
-          "PED-\\d{6}-[0-9A-F]{4}",
+          "captura",
           "80\\.70"
+        ],
+        "replyExcludes": [
+          "PED-",
+          "qued[oó] registrado"
         ]
       }
     }

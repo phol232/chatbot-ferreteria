@@ -1,8 +1,8 @@
 FROM node:26-alpine AS dependencies
 WORKDIR /app
-RUN npm install --global pnpm@10.26.0
+RUN npm install --global --ignore-scripts pnpm@10.26.0
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --prod --frozen-lockfile
+RUN pnpm install --prod --frozen-lockfile --ignore-scripts
 
 FROM node:26-alpine
 ENV NODE_ENV=production

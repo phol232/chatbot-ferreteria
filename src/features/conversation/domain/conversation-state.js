@@ -1,11 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { OrderDraft } from '../../orders/domain/order.js';
 import { emptyContact, mergeContact, missingContactFields, CONTACT_FIELDS } from '../../customers/domain/customer.js';
 
 export class ConversationState {
-  constructor({ draft = OrderDraft.empty(), contact = emptyContact(), lastOrderCode = null } = {}) {
+  constructor({ draft = OrderDraft.empty(), contact = emptyContact(), lastOrderCode = null, draftId = null } = {}) {
     this.draft = draft;
     this.contact = Object.freeze({ ...emptyContact(), ...contact });
     this.lastOrderCode = lastOrderCode;
+    this.draftId = draft.isEmpty ? null : (draftId ?? randomUUID());
     Object.freeze(this);
   }
 
@@ -19,7 +21,8 @@ export class ConversationState {
     return new ConversationState({
       draft: OrderDraft.fromJSON(source.draft),
       contact,
-      lastOrderCode: source.lastOrderCode ?? null
+      lastOrderCode: source.lastOrderCode ?? null,
+      draftId: source.draftId ?? null
     });
   }
 
@@ -32,7 +35,7 @@ export class ConversationState {
   }
 
   withOrderPlaced(code) {
-    return new ConversationState({ ...this, draft: OrderDraft.empty(), lastOrderCode: code });
+    return new ConversationState({ ...this, draft: OrderDraft.empty(), draftId: null, lastOrderCode: code });
   }
 
   missingContactFields() {
@@ -40,6 +43,6 @@ export class ConversationState {
   }
 
   toJSON() {
-    return { draft: this.draft.toJSON(), contact: { ...this.contact }, lastOrderCode: this.lastOrderCode };
+    return { draft: this.draft.toJSON(), contact: { ...this.contact }, lastOrderCode: this.lastOrderCode, draftId: this.draftId };
   }
 }

@@ -75,8 +75,9 @@ describe('Flujos de punta a punta con MySQL y Qdrant reales', () => {
     );
     await chat('e2e-order', '2 cementos, soy Ana Pérez 987654321 Av. Lima 123');
     await chat('e2e-order', 'sí, confirmo');
-    const { code, total } = llm.lastToolResult().order;
-    assert.equal(total, 'S/ 57.00');
+    assert.equal(llm.lastToolResult().order.total, 'S/ 57.00');
+    const paid = await request(app).post('/api/v1/chat').set('x-api-key', API_KEY).send({ userId: 'e2e-order', imageBase64: 'iVBORw0KGgo=' }).expect(200);
+    const [code] = paid.body.reply.match(/PED-\d{6}-[0-9A-F]{4}/);
     assert.equal(await stockOf(1), before - 2);
     const found = await request(app).get(`/api/v1/orders/${code}`).set('x-api-key', API_KEY).expect(200);
     assert.equal(found.body.contact.fullName, 'Ana Pérez');

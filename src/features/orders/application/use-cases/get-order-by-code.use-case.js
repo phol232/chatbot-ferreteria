@@ -15,7 +15,8 @@ export class GetOrderByCode {
       total: formatPen(order.totalCents),
       contact: order.contact,
       items: order.items.map((item) => ({ name: item.name, quantity: item.quantity, unit: item.unit, unitPrice: formatPen(item.unitPriceCents), subtotal: formatPen(item.subtotalCents) })),
-      createdAt: order.createdAt
+      createdAt: order.createdAt,
+      deliveredAt: order.deliveredAt
     };
   }
 }

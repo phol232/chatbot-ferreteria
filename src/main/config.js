@@ -45,6 +45,11 @@ const sections = {
     OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
     OPENAI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536)
   }),
+  orders: z.object({
+    PAYMENT_INSTRUCTIONS: optionalText,
+    PAYMENT_EXPIRY_HOURS: z.coerce.number().int().min(1).max(720).default(2),
+    RETURN_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(7)
+  }),
   meta: z.object({
     PAGE_ACCESS_TOKEN: optionalText,
     APP_SECRET: optionalText,
@@ -99,6 +104,8 @@ function shape(name, values) {
         embeddingModel: values.OPENAI_EMBEDDING_MODEL,
         embeddingDimensions: values.OPENAI_EMBEDDING_DIMENSIONS
       };
+    case 'orders':
+      return { paymentInstructions: values.PAYMENT_INSTRUCTIONS, paymentExpiryHours: values.PAYMENT_EXPIRY_HOURS, returnWindowDays: values.RETURN_WINDOW_DAYS };
     case 'meta':
       return {
         pageAccessToken: values.PAGE_ACCESS_TOKEN,

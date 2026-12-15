@@ -1,0 +1,19 @@
+{
+  "name": "17-hablar-con-persona",
+  "turns": [
+    {
+      "user": "quiero hablar con una persona",
+      "expect": {
+        "toolsInclude": [
+          "register_unanswered_question"
+        ],
+        "replyMatches": [
+          "asesor"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "pendingQuestions": 1
+  }
+}

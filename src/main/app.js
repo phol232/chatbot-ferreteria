@@ -12,7 +12,9 @@ import { createChatRoutes } from '../features/conversation/adapters/inbound/http
 import { createOrderRoutes } from '../features/orders/adapters/inbound/http/order.routes.js';
 import { createPendingQuestionRoutes } from '../features/knowledge/adapters/inbound/http/pending-question.routes.js';
 import { createMessengerRoutes } from '../features/channels/messenger/adapters/inbound/http/messenger.routes.js';
-import { EventDispatcher } from '../features/channels/messenger/adapters/inbound/http/event-dispatcher.js';
+import { InboxWorker } from '../features/channels/messenger/adapters/inbound/jobs/inbox-worker.js';
+import { createReturnRoutes } from '../features/returns/adapters/inbound/http/return.routes.js';
+import { Poller } from '../shared/adapters/inbound/jobs/poller.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url));
 
@@ -42,10 +44,11 @@ export function createApp({ config, container }) {
   app.use(helmet());
   app.use(createHealthRoutes({ readiness: container.readiness, logger }));
 
-  let dispatcher = null;
+  let worker = null;
   if (container.handleMessengerEvent && config.meta.enabled) {
-    dispatcher = new EventDispatcher({ handler: container.handleMessengerEvent, logger });
-    app.use('/webhook', createMessengerRoutes({ dispatcher, verifyToken: config.meta.verifyToken, appSecret: config.meta.appSecret }));
+    const { inboundEvents } = container.repositories;
+    worker = new InboxWorker({ repository: inboundEvents, handler: container.handleMessengerEvent, logger });
+    app.use('/webhook', createMessengerRoutes({ inboundEvents, worker, verifyToken: config.meta.verifyToken, appSecret: config.meta.appSecret }));
   } else {
     logger.warn({}, 'Messenger no está configurado: el webhook queda deshabilitado');
   }
@@ -62,7 +65,9 @@ export function createApp({ config, container }) {
   }));
   api.use(requireApiKey(config.app.apiKey));
   api.use(createChatRoutes({ processIncomingMessage: container.processIncomingMessage, getConversationHistory: container.queries.getConversationHistory }));
-  api.use(createOrderRoutes({ getOrderByCode: container.queries.getOrderByCode }));
+  const { reviewPayment, deliverOrder, cancelOrder, resolveReturn } = container.commands;
+  api.use(createOrderRoutes({ getOrderByCode: container.queries.getOrderByCode, getPaymentProof: container.queries.getPaymentProof, reviewPayment, deliverOrder, cancelOrder }));
+  api.use(createReturnRoutes({ listReturns: container.queries.listReturns, resolveReturn }));
   api.use(createPendingQuestionRoutes({ listPendingQuestions: container.queries.listPendingQuestions }));
   app.use('/api/v1', api);
 
@@ -70,6 +75,18 @@ export function createApp({ config, container }) {
   app.use(notFound);
   app.use(errorHandler(logger));
 
-  app.locals.drain = () => dispatcher?.drain() ?? Promise.resolve();
+  const pollers = [
+    new Poller({ name: 'notificaciones', task: () => container.jobs.deliverNotifications.execute(), intervalMs: 5000, logger }),
+    new Poller({ name: 'vencimiento de pagos', task: () => container.jobs.expireUnpaidOrders.execute(), intervalMs: 60_000, logger })
+  ];
+  app.locals.start = () => {
+    worker?.start();
+    for (const poller of pollers) poller.start();
+  };
+  app.locals.drain = () => worker?.drain() ?? Promise.resolve();
+  app.locals.stop = async () => {
+    await worker?.stop();
+    await Promise.all(pollers.map((poller) => poller.stop()));
+  };
   return app;
 }

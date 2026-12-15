@@ -33,7 +33,10 @@ class Store {
     this.conversations = [];
     this.messages = [];
     this.orders = [];
-    this.processedEvents = new Set();
+    this.inboundEvents = [];
+    this.notifications = [];
+    this.paymentProofs = [];
+    this.returns = [];
     this.pendingQuestions = [];
     this.sequence = 0;
   }
@@ -81,7 +84,24 @@ export class InMemoryOrderRepository {
     this.products = products;
   }
 
-  async create({ customerId, contact, items }) {
+  #find(code, customerId = null) {
+    const order = this.store.orders.find((row) => row.code === code && (customerId === null || row.customerId === customerId));
+    if (!order) throw new NotFoundError('el pedido');
+    return order;
+  }
+
+  #restock(order) {
+    for (const item of order.items) this.store.products.find((product) => product.id === item.productId).stock += item.quantity;
+  }
+
+  #place(order) {
+    const owner = this.store.customers.find((row) => row.id === order.customerId);
+    return createPlacedOrder({ ...order, recipient: owner ? { channel: owner.channel, externalId: owner.externalId } : null });
+  }
+
+  async create({ customerId, conversationId, draftId = null, contact, items, expectedTotalCents = null, notifications = [] }) {
+    const existing = draftId && this.store.orders.find((row) => row.draftId === draftId && row.customerId === customerId);
+    if (existing) return this.#place(existing);
     if (!contact?.fullName || !contact?.phone || !contact?.address) {
       throw new DomainError('MISSING_CUSTOMER_DETAILS', 'Se requieren el nombre completo, el celular y la dirección de entrega');
     }
@@ -90,6 +110,8 @@ export class InMemoryOrderRepository {
     }
     const lines = await this.products.checkAvailability(items);
     if (!lines.every((line) => line.available)) throw new InsufficientStockError(lines);
+    const total = lines.reduce((sum, line) => sum + line.priceCents * line.requested, 0);
+    if (expectedTotalCents !== null && total !== expectedTotalCents) throw new DomainError('PRICE_CHANGED', 'Los precios cambiaron desde el resumen');
     for (const line of lines) {
       this.store.products.find((product) => product.id === line.productId).stock -= line.requested;
     }
@@ -106,19 +128,27 @@ export class InMemoryOrderRepository {
       id: this.store.nextId(),
       code: `PED-${new Date().toISOString().slice(2, 10).replaceAll('-', '')}-${randomBytes(2).toString('hex').toUpperCase()}`,
       customerId,
+      draftId,
       ...contact,
-      status: 'confirmed',
+      status: 'pending_payment',
+      updatedAt: Date.now(),
+      deliveredAt: null,
       totalCents: orderItems.reduce((total, item) => total + item.subtotalCents, 0),
       createdAt: new Date(),
       items: orderItems.sort((a, b) => a.productId - b.productId)
     };
     this.store.orders.push(order);
-    return createPlacedOrder(order);
+    const conversation = this.store.conversations.find((row) => row.id === conversationId && row.customerId === customerId);
+    if (conversation) conversation.state = { ...conversation.state, draft: { items: [] }, draftId: null, lastOrderCode: order.code };
+    for (const item of notifications) {
+      this.store.notifications.push({ id: this.store.nextId(), ...item, subject: item.subject?.replaceAll('{{code}}', order.code) ?? null, body: item.body.replaceAll('{{code}}', order.code), status: 'pending', attempts: 0, nextAttemptAt: 0 });
+    }
+    return this.#place(order);
   }
 
   async findByCode(code) {
     const order = this.store.orders.find((row) => row.code === code);
-    return order ? createPlacedOrder(order) : null;
+    return order ? this.#place(order) : null;
   }
 
   async listByCustomer(customerId, limit = 10) {
@@ -126,7 +156,73 @@ export class InMemoryOrderRepository {
       .filter((row) => row.customerId === customerId)
       .toReversed()
       .slice(0, limit)
-      .map((row) => createPlacedOrder(row));
+      .map((row) => this.#place(row));
+  }
+
+  async cancel({ code, customerId = null }) {
+    const order = this.#find(code, customerId);
+    if (order.status === 'delivered' || (customerId !== null && ['payment_review', 'confirmed'].includes(order.status))) {
+      throw new DomainError('ORDER_NOT_CANCELLABLE', 'El pedido ya no se puede cancelar desde el chat');
+    }
+    if (order.status !== 'cancelled') {
+      this.#restock(order);
+      order.status = 'cancelled';
+    }
+    return { code, status: order.status };
+  }
+
+  async markDelivered(code) {
+    const order = this.#find(code);
+    if (order.status === 'confirmed') Object.assign(order, { status: 'delivered', deliveredAt: new Date() });
+    if (order.status !== 'delivered') throw new DomainError('ORDER_NOT_CONFIRMED', 'Solo se puede entregar un pedido con el pago confirmado');
+    return { code, status: order.status };
+  }
+
+  async expireUnpaid(hours) {
+    const stale = this.store.orders.filter((row) => row.status === 'pending_payment' && row.updatedAt < Date.now() - hours * 3_600_000);
+    for (const order of stale) {
+      this.#restock(order);
+      order.status = 'cancelled';
+    }
+    return stale.length;
+  }
+
+  async submitPaymentProof({ customerId = null, orderCode = null, proof, notifications = [] }) {
+    const reused = this.store.paymentProofs.find((row) => row.sha256 === proof.sha256);
+    let order;
+    if (reused) {
+      order = this.store.orders.find((row) => row.id === reused.orderId && (customerId === null || row.customerId === customerId) && row.status !== 'pending_payment');
+      if (!order) throw new DomainError('PROOF_ALREADY_USED', 'Esa captura ya fue registrada en otro pedido');
+    } else {
+      const open = this.store.orders
+        .filter((row) => (customerId === null || row.customerId === customerId) && (orderCode === null || row.code === orderCode) && ['pending_payment', 'payment_review'].includes(row.status))
+        .toReversed();
+      order = open.find((row) => row.status === 'pending_payment') ?? open[0];
+      if (!order) throw new DomainError('NO_PENDING_ORDER', 'No hay un pedido pendiente de pago');
+      this.store.paymentProofs.push({ orderId: order.id, ...proof, status: 'pending', rejectionReason: null, createdAt: new Date(), reviewedAt: null });
+      order.status = 'confirmed';
+      for (const item of notifications) this.store.notifications.push({ id: this.store.nextId(), ...item, status: 'pending', attempts: 0, nextAttemptAt: 0 });
+    }
+    return { code: order.code, status: order.status, totalCents: order.totalCents };
+  }
+
+  async latestPaymentProof(code) {
+    const order = this.store.orders.find((row) => row.code === code);
+    const proof = order && this.store.paymentProofs.filter((row) => row.orderId === order.id).at(-1);
+    if (!proof) return null;
+    return { orderCode: code, mimeType: proof.mimeType, imageBase64: proof.base64, status: proof.status, rejectionReason: proof.rejectionReason, createdAt: proof.createdAt, reviewedAt: proof.reviewedAt };
+  }
+
+  async reviewPayment({ code, approved, reason = null, notifications = [] }) {
+    const order = this.#find(code);
+    const pendingProof = this.store.paymentProofs.some((row) => row.orderId === order.id && row.status === 'pending');
+    if (!['payment_review', 'confirmed'].includes(order.status) || !pendingProof) throw new DomainError('ORDER_NOT_IN_REVIEW', 'El pedido no tiene una captura de pago pendiente de revisión');
+    for (const proof of this.store.paymentProofs.filter((row) => row.orderId === order.id && row.status === 'pending')) {
+      Object.assign(proof, { status: approved ? 'approved' : 'rejected', rejectionReason: approved ? null : reason, reviewedAt: new Date() });
+    }
+    Object.assign(order, { status: approved ? 'confirmed' : 'pending_payment', updatedAt: Date.now() });
+    for (const item of notifications) this.store.notifications.push({ id: this.store.nextId(), ...item, status: 'pending', attempts: 0, nextAttemptAt: 0 });
+    return { code, status: order.status };
   }
 }
 
@@ -235,15 +331,127 @@ export class InMemoryMessageRepository {
   }
 }
 
-export class InMemoryProcessedEventRepository {
+export class InMemoryInboundEventRepository {
   constructor(store) {
     this.store = store;
   }
 
-  async markProcessed(mid) {
-    if (this.store.processedEvents.has(mid)) return false;
-    this.store.processedEvents.add(mid);
+  async enqueue({ eventId, senderId, kind, text = '', attachmentUrl = null }) {
+    if (this.store.inboundEvents.some((row) => row.eventId === eventId)) return false;
+    this.store.inboundEvents.push({ id: this.store.nextId(), eventId, senderId, kind, text, attachmentUrl, reply: null, status: 'received', attempts: 0, nextAttemptAt: 0 });
     return true;
+  }
+
+  async claim({ leaseSeconds }) {
+    const pending = this.store.inboundEvents.filter((row) => row.status === 'received');
+    const event = pending.find((row) => row.nextAttemptAt <= Date.now() && pending.find((other) => other.senderId === row.senderId) === row);
+    if (!event) return null;
+    event.attempts += 1;
+    event.nextAttemptAt = Date.now() + leaseSeconds * 1000;
+    return { ...event };
+  }
+
+  async saveReply(id, reply) {
+    this.store.inboundEvents.find((row) => row.id === id).reply = reply;
+  }
+
+  async complete(id) {
+    this.store.inboundEvents.find((row) => row.id === id).status = 'done';
+  }
+
+  async fail(id, { retrySeconds, maxAttempts }) {
+    const event = this.store.inboundEvents.find((row) => row.id === id);
+    event.status = event.attempts >= maxAttempts ? 'failed' : 'received';
+    event.nextAttemptAt = Date.now() + retrySeconds * 1000;
+  }
+}
+
+export class InMemoryNotificationRepository {
+  constructor(store) {
+    this.store = store;
+  }
+
+  async enqueue(item) {
+    const queued = this.store.notifications.some((row) => row.status === 'pending' && row.channel === item.channel && row.recipient === item.recipient && row.subject === item.subject);
+    if (!queued) this.store.notifications.push({ id: this.store.nextId(), ...item, status: 'pending', attempts: 0, nextAttemptAt: 0 });
+  }
+
+  async claim({ channels, leaseSeconds }) {
+    const item = this.store.notifications.find((row) => row.status === 'pending' && row.nextAttemptAt <= Date.now() && channels.includes(row.channel));
+    if (!item) return null;
+    item.attempts += 1;
+    item.nextAttemptAt = Date.now() + leaseSeconds * 1000;
+    return { ...item };
+  }
+
+  async complete(id) {
+    this.store.notifications.find((row) => row.id === id).status = 'sent';
+  }
+
+  async fail(id, { retrySeconds, maxAttempts }) {
+    const item = this.store.notifications.find((row) => row.id === id);
+    item.status = item.attempts >= maxAttempts ? 'failed' : 'pending';
+    item.nextAttemptAt = Date.now() + retrySeconds * 1000;
+  }
+}
+
+export class InMemoryReturnRepository {
+  constructor(store) {
+    this.store = store;
+  }
+
+  #approved(orderId, productId) {
+    return this.store.returns
+      .filter((row) => row.orderId === orderId && row.status === 'approved')
+      .flatMap((row) => row.items)
+      .filter((item) => item.productId === productId)
+      .reduce((total, item) => total + item.quantity, 0);
+  }
+
+  async request({ customerId, orderCode, items, reason, windowDays }) {
+    const order = this.store.orders.find((row) => row.code === orderCode && row.customerId === customerId);
+    if (!order) throw new NotFoundError('el pedido');
+    if (order.status !== 'delivered') throw new DomainError('ORDER_NOT_DELIVERED', 'Solo se pueden devolver productos de un pedido entregado');
+    if (order.deliveredAt.getTime() < Date.now() - windowDays * 86_400_000) throw new DomainError('RETURN_WINDOW_EXPIRED', 'El plazo para devolver ese pedido ya venció');
+    if (this.store.returns.some((row) => row.orderId === order.id && row.status === 'requested')) throw new DomainError('RETURN_ALREADY_OPEN', 'Ya hay una devolución en revisión para ese pedido');
+    const wanted = items.length > 0
+      ? [...mergeRequested(items)].map(([productId, quantity]) => ({ productId, quantity }))
+      : order.items.map((item) => ({ productId: item.productId, quantity: item.quantity - this.#approved(order.id, item.productId) })).filter((item) => item.quantity > 0);
+    const invalid = wanted.some((item) => {
+      const line = order.items.find((candidate) => candidate.productId === item.productId);
+      return !line || item.quantity > line.quantity - this.#approved(order.id, item.productId);
+    });
+    if (invalid || wanted.length === 0) throw new DomainError('INVALID_RETURN_ITEMS', 'Los productos o cantidades a devolver no coinciden con el pedido');
+    const code = `DEV-${new Date().toISOString().slice(2, 10).replaceAll('-', '')}-${randomBytes(2).toString('hex').toUpperCase()}`;
+    const named = wanted.map((item) => ({ ...item, name: order.items.find((line) => line.productId === item.productId).name })).sort((a, b) => a.productId - b.productId);
+    this.store.returns.push({ code, orderId: order.id, orderCode, customerId, reason, status: 'requested', note: null, restocked: false, createdAt: new Date(), resolvedAt: null, items: named });
+    return { code, status: 'requested' };
+  }
+
+  #view({ customerId, ...row }) {
+    const customer = this.store.customers.find((candidate) => candidate.id === customerId);
+    return { ...row, channel: customer.channel, externalId: customer.externalId };
+  }
+
+  async list({ status = null, limit = 50 } = {}) {
+    return this.store.returns.filter((row) => status === null || row.status === status).toReversed().slice(0, limit).map((row) => this.#view(row));
+  }
+
+  async findByCode(code) {
+    const row = this.store.returns.find((candidate) => candidate.code === code);
+    return row ? this.#view(row) : null;
+  }
+
+  async resolve({ code, approved, note, restock, notifications }) {
+    const row = this.store.returns.find((candidate) => candidate.code === code);
+    if (!row) throw new NotFoundError('la devolución');
+    if (row.status !== 'requested') throw new DomainError('RETURN_ALREADY_RESOLVED', 'La devolución ya fue resuelta');
+    if (approved && restock) {
+      for (const item of row.items) this.store.products.find((product) => product.id === item.productId).stock += item.quantity;
+    }
+    Object.assign(row, { status: approved ? 'approved' : 'rejected', note, restocked: approved && restock, resolvedAt: new Date() });
+    for (const item of notifications) this.store.notifications.push({ id: this.store.nextId(), ...item, status: 'pending', attempts: 0, nextAttemptAt: 0 });
+    return { code, status: row.status };
   }
 }
 
@@ -330,7 +538,9 @@ export function createInMemoryWorld() {
     customers: new InMemoryCustomerRepository(store),
     conversations: new InMemoryConversationRepository(store),
     messages: new InMemoryMessageRepository(store),
-    processedEvents: new InMemoryProcessedEventRepository(store),
+    inboundEvents: new InMemoryInboundEventRepository(store),
+    returns: new InMemoryReturnRepository(store),
+    notifications: new InMemoryNotificationRepository(store),
     pendingQuestions: new InMemoryPendingQuestionRepository(store),
     faqs: new InMemoryFaqRepository(store),
     calendar: new InMemoryBusinessCalendar(store),

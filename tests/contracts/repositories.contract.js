@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -9,7 +10,9 @@ import { OrderRepositoryPort } from '../../src/features/orders/application/ports
 import { CustomerRepositoryPort } from '../../src/features/customers/application/ports/outbound/customer-repository.port.js';
 import { ConversationRepositoryPort } from '../../src/features/conversation/application/ports/outbound/conversation-repository.port.js';
 import { MessageRepositoryPort } from '../../src/features/conversation/application/ports/outbound/message-repository.port.js';
-import { ProcessedEventRepositoryPort } from '../../src/features/channels/messenger/application/ports/outbound/processed-event-repository.port.js';
+import { InboundEventRepositoryPort } from '../../src/features/channels/messenger/application/ports/outbound/inbound-event-repository.port.js';
+import { ReturnRepositoryPort } from '../../src/features/returns/application/ports/outbound/return-repository.port.js';
+import { NotificationRepositoryPort } from '../../src/features/notifications/application/ports/outbound/notification-repository.port.js';
 import { PendingQuestionRepositoryPort } from '../../src/features/knowledge/application/ports/outbound/pending-question-repository.port.js';
 import { FaqRepositoryPort } from '../../src/features/knowledge/application/ports/outbound/faq-repository.port.js';
 import { BusinessCalendarPort } from '../../src/shared/application/ports/outbound/business-calendar.port.js';
@@ -34,7 +37,9 @@ export function repositoryContracts(name, createWorld) {
       CustomerRepositoryPort.assert(world.customers);
       ConversationRepositoryPort.assert(world.conversations);
       MessageRepositoryPort.assert(world.messages);
-      ProcessedEventRepositoryPort.assert(world.processedEvents);
+      InboundEventRepositoryPort.assert(world.inboundEvents);
+      ReturnRepositoryPort.assert(world.returns);
+      NotificationRepositoryPort.assert(world.notifications);
       PendingQuestionRepositoryPort.assert(world.pendingQuestions);
       FaqRepositoryPort.assert(world.faqs);
       BusinessCalendarPort.assert(world.calendar);
@@ -119,6 +124,8 @@ export function repositoryContracts(name, createWorld) {
         assert.equal(reloaded.state.draft.totalCents, 5700);
         assert.equal(reloaded.state.contact.fullName, 'Ana Pérez');
         assert.deepEqual(reloaded.state.missingContactFields(), ['phone', 'address']);
+        assert.equal(reloaded.state.draftId, (await world.conversations.getOrCreate(customer.id)).state.draftId);
+        assert.match(reloaded.state.draftId, /^[0-9a-f-]{36}$/);
       });
 
       it('serializes work on the same conversation', async () => {
@@ -169,7 +176,7 @@ export function repositoryContracts(name, createWorld) {
         const customer = await world.customers.upsertByChannel('api', 'buyer');
         const order = await world.orders.create({ customerId: customer.id, contact, items: [{ productId: 1, quantity: 2 }, { productId: 10, quantity: 1 }] });
         assert.match(order.code, /^PED-\d{6}-[0-9A-F]{4}$/);
-        assert.equal(order.status, 'confirmed');
+        assert.equal(order.status, 'pending_payment');
         assert.equal(order.totalCents, 6490);
         assert.deepEqual(order.items.map(({ productId, quantity, unitPriceCents, subtotalCents }) => ({ productId, quantity, unitPriceCents, subtotalCents })), [
           { productId: 1, quantity: 2, unitPriceCents: 2850, subtotalCents: 5700 },
@@ -209,10 +216,105 @@ export function repositoryContracts(name, createWorld) {
       });
     });
 
-    describe('ProcessedEventRepository', () => {
-      it('marks an event as processed only once', async () => {
-        assert.equal(await world.processedEvents.markProcessed('mid.contract'), true);
-        assert.equal(await world.processedEvents.markProcessed('mid.contract'), false);
+    describe('InboundEventRepository', () => {
+      it('encola una vez, respeta el orden por cliente y reintenta', async () => {
+        const inbox = world.inboundEvents;
+        const event = (eventId, senderId) => ({ eventId, senderId, kind: 'text', text: eventId });
+        assert.equal(await inbox.enqueue(event('mid.a1', 'a')), true);
+        assert.equal(await inbox.enqueue(event('mid.a1', 'a')), false);
+        await inbox.enqueue(event('mid.a2', 'a'));
+        await inbox.enqueue(event('mid.b1', 'b'));
+        const first = await inbox.claim({ leaseSeconds: 60 });
+        const second = await inbox.claim({ leaseSeconds: 60 });
+        assert.deepEqual([first.eventId, second.eventId], ['mid.a1', 'mid.b1']);
+        assert.equal(await inbox.claim({ leaseSeconds: 60 }), null);
+        await inbox.saveReply(first.id, 'respuesta guardada');
+        await inbox.fail(first.id, { error: 'sin red', retrySeconds: 0, maxAttempts: 5 });
+        const retried = await inbox.claim({ leaseSeconds: 60 });
+        assert.deepEqual([retried.eventId, retried.reply, retried.attempts], ['mid.a1', 'respuesta guardada', 2]);
+        await inbox.complete(retried.id);
+        await inbox.complete(second.id);
+        const next = await inbox.claim({ leaseSeconds: 60 });
+        assert.equal(next.eventId, 'mid.a2');
+        await inbox.complete(next.id);
+      });
+    });
+
+    describe('Ciclo del pedido', () => {
+      const proof = (seed) => ({ mimeType: 'image/png', base64: Buffer.from(seed).toString('base64'), sha256: createHash('sha256').update(seed).digest('hex') });
+      const stockOf = async (productId) => (await world.products.checkAvailability([{ productId, quantity: 1 }]))[0].stock;
+      const place = async (externalId, extra = {}) => {
+        const customer = await world.customers.upsertByChannel('messenger', externalId);
+        const conversation = await world.conversations.getOrCreate(customer.id);
+        const order = await world.orders.create({ customerId: customer.id, conversationId: conversation.id, contact, items: [{ productId: 2, quantity: 2 }], ...extra });
+        return { customer, conversation, order };
+      };
+
+      it('no duplica el pedido al repetir el mismo borrador y encola los avisos con el código', async () => {
+        const draftId = randomUUID();
+        const before = await stockOf(2);
+        const notifications = [{ channel: 'messenger', recipient: 'psid-idempotent', subject: null, body: 'Código {{code}}' }];
+        const { customer, conversation, order } = await place('idempotent', { draftId, notifications });
+        const again = await world.orders.create({ customerId: customer.id, conversationId: conversation.id, draftId, contact, items: [{ productId: 2, quantity: 2 }], notifications });
+        assert.equal(again.code, order.code);
+        assert.equal(await stockOf(2), before - 2);
+        assert.equal((await world.conversations.getOrCreate(customer.id)).state.lastOrderCode, order.code);
+        const sent = await world.notifications.claim({ channels: ['messenger'], leaseSeconds: 60 });
+        assert.deepEqual([sent.recipient, sent.body], ['psid-idempotent', `Código ${order.code}`]);
+        await world.notifications.complete(sent.id);
+        assert.equal(await world.notifications.claim({ channels: ['messenger'], leaseSeconds: 60 }), null);
+        await world.orders.cancel({ code: order.code, customerId: customer.id });
+      });
+
+      it('rechaza el pedido si el total cambió desde el resumen', async () => {
+        const before = await stockOf(2);
+        await assert.rejects(place('stale-price', { expectedTotalCents: 1 }), (error) => error.code === 'PRICE_CHANGED');
+        assert.equal(await stockOf(2), before);
+      });
+
+      it('cancela una sola vez y repone el stock', async () => {
+        const before = await stockOf(2);
+        const { customer, order } = await place('canceller');
+        await world.orders.cancel({ code: order.code, customerId: customer.id });
+        await world.orders.cancel({ code: order.code, customerId: customer.id });
+        assert.equal(await stockOf(2), before);
+        await assert.rejects(world.orders.cancel({ code: order.code, customerId: customer.id + 999 }), (error) => error.code === 'NOT_FOUND');
+      });
+
+      it('registra con la captura, admite revisión posterior, entrega y devolución', async () => {
+        const before = await stockOf(2);
+        const { customer, order } = await place('lifecycle');
+        await assert.rejects(world.orders.markDelivered(order.code), (error) => error.code === 'ORDER_NOT_CONFIRMED');
+        const submitted = await world.orders.submitPaymentProof({ customerId: customer.id, proof: proof('voucher-1') });
+        assert.deepEqual([submitted.code, submitted.status], [order.code, 'confirmed']);
+        assert.equal((await world.orders.submitPaymentProof({ customerId: customer.id, proof: proof('voucher-1') })).code, order.code);
+        assert.equal((await world.orders.latestPaymentProof(order.code)).imageBase64, proof('voucher-1').base64);
+        await assert.rejects(world.orders.cancel({ code: order.code, customerId: customer.id }), (error) => error.code === 'ORDER_NOT_CANCELLABLE');
+        assert.equal((await world.orders.reviewPayment({ code: order.code, approved: false, reason: 'ilegible' })).status, 'pending_payment');
+        await assert.rejects(world.orders.submitPaymentProof({ customerId: customer.id, proof: proof('voucher-1') }), (error) => error.code === 'PROOF_ALREADY_USED');
+        await world.orders.submitPaymentProof({ customerId: customer.id, proof: proof('voucher-2') });
+        assert.equal((await world.orders.reviewPayment({ code: order.code, approved: true })).status, 'confirmed');
+        await assert.rejects(world.orders.reviewPayment({ code: order.code, approved: true }), (error) => error.code === 'ORDER_NOT_IN_REVIEW');
+
+        const ask = (items = []) => world.returns.request({ customerId: customer.id, orderCode: order.code, items, reason: 'llegó dañado', windowDays: 7 });
+        await assert.rejects(ask(), (error) => error.code === 'ORDER_NOT_DELIVERED');
+        await world.orders.markDelivered(order.code);
+        await assert.rejects(ask([{ productId: 2, quantity: 3 }]), (error) => error.code === 'INVALID_RETURN_ITEMS');
+        const request = await ask([{ productId: 2, quantity: 1 }]);
+        assert.match(request.code, /^DEV-\d{6}-[0-9A-F]{4}$/);
+        await assert.rejects(ask(), (error) => error.code === 'RETURN_ALREADY_OPEN');
+        const listed = await world.returns.findByCode(request.code);
+        assert.deepEqual([listed.orderCode, listed.externalId, listed.items[0].quantity], [order.code, 'lifecycle', 1]);
+        await world.returns.resolve({ code: request.code, approved: true, note: null, restock: true, notifications: [] });
+        assert.equal(await stockOf(2), before - 1);
+        await assert.rejects(world.returns.resolve({ code: request.code, approved: true, note: null, restock: true, notifications: [] }), (error) => error.code === 'RETURN_ALREADY_RESOLVED');
+        await assert.rejects(ask([{ productId: 2, quantity: 2 }]), (error) => error.code === 'INVALID_RETURN_ITEMS');
+      });
+
+      it('no vence pedidos recientes', async () => {
+        const { customer, order } = await place('fresh');
+        assert.equal(await world.orders.expireUnpaid(24), 0);
+        await world.orders.cancel({ code: order.code, customerId: customer.id });
       });
     });
 

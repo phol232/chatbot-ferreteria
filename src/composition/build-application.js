@@ -4,7 +4,17 @@ import { CustomerRepositoryPort } from '../features/customers/application/ports/
 import { ConversationRepositoryPort } from '../features/conversation/application/ports/outbound/conversation-repository.port.js';
 import { MessageRepositoryPort } from '../features/conversation/application/ports/outbound/message-repository.port.js';
 import { LlmClientPort } from '../features/conversation/application/ports/outbound/llm-client.port.js';
-import { ProcessedEventRepositoryPort } from '../features/channels/messenger/application/ports/outbound/processed-event-repository.port.js';
+import { InboundEventRepositoryPort } from '../features/channels/messenger/application/ports/outbound/inbound-event-repository.port.js';
+import { MediaDownloaderPort } from '../features/channels/messenger/application/ports/outbound/media-downloader.port.js';
+import { ReturnRepositoryPort } from '../features/returns/application/ports/outbound/return-repository.port.js';
+import { NotificationRepositoryPort } from '../features/notifications/application/ports/outbound/notification-repository.port.js';
+import { SubmitPaymentProof } from '../features/orders/application/use-cases/submit-payment-proof.use-case.js';
+import { ReviewPayment } from '../features/orders/application/use-cases/review-payment.use-case.js';
+import { CancelOrder, DeliverOrder, ExpireUnpaidOrders, GetPaymentProof } from '../features/orders/application/use-cases/manage-order.use-cases.js';
+import { ListReturns, RequestReturn, ResolveReturn } from '../features/returns/application/use-cases/return.use-cases.js';
+import { DeliverNotifications } from '../features/notifications/application/use-cases/deliver-notifications.use-case.js';
+import { createCancelOrderTool } from '../features/conversation/application/agent/tools/cancel-order.tool.js';
+import { createRequestReturnTool } from '../features/conversation/application/agent/tools/request-return.tool.js';
 import { PendingQuestionRepositoryPort } from '../features/knowledge/application/ports/outbound/pending-question-repository.port.js';
 import { FaqRepositoryPort } from '../features/knowledge/application/ports/outbound/faq-repository.port.js';
 import { VectorStorePort } from '../features/knowledge/application/ports/outbound/vector-store.port.js';
@@ -36,13 +46,37 @@ import { GetOrderByCode } from '../features/orders/application/use-cases/get-ord
 import { ListPendingQuestions } from '../features/knowledge/application/use-cases/list-pending-questions.use-case.js';
 import { HandleMessengerEvent } from '../features/channels/messenger/application/use-cases/handle-messenger-event.use-case.js';
 
+import { ListCatalog } from '../features/catalog/application/use-cases/list-catalog.use-case.js';
+import { ListCustomerOrders } from '../features/orders/application/use-cases/list-customer-orders.use-case.js';
+import { createListCatalogTool } from '../features/conversation/application/agent/tools/list-catalog.tool.js';
+import { createClearOrderTool } from '../features/conversation/application/agent/tools/clear-order.tool.js';
+import { createGetMyOrdersTool } from '../features/conversation/application/agent/tools/get-my-orders.tool.js';
+
+function withoutTrailingPeriods(text) {
+  let end = text.length;
+  while (end > 0 && (text[end - 1] === '.' || text[end - 1].trim() === '')) end -= 1;
+  return text.slice(0, end);
+}
+
+function describePayment(custom, expiryHours) {
+  const method = withoutTrailingPeriods((custom || 'realiza el pago por uno de nuestros medios de pago').trim());
+  const proof = /captura/i.test(method) ? '' : ' Luego envía aquí la foto de tu captura de pago.';
+  const deadline = `Si no la recibimos en ${expiryHours} ${expiryHours === 1 ? 'hora' : 'horas'}, tu pedido se cancelará automáticamente por falta de pago.`;
+  return `Tu pedido está en proceso. Para registrarlo, ${method}.${proof} ${deadline}`;
+}
+
 export function buildApplication({ adapters, settings }) {
   const products = ProductRepositoryPort.assert(adapters.products);
   const orders = OrderRepositoryPort.assert(adapters.orders);
   const customers = CustomerRepositoryPort.assert(adapters.customers);
   const conversations = ConversationRepositoryPort.assert(adapters.conversations);
   const messages = MessageRepositoryPort.assert(adapters.messages);
-  const processedEvents = ProcessedEventRepositoryPort.assert(adapters.processedEvents);
+  const inboundEvents = InboundEventRepositoryPort.assert(adapters.inboundEvents);
+  const returns = ReturnRepositoryPort.assert(adapters.returns);
+  const notifications = NotificationRepositoryPort.assert(adapters.notifications);
+  const channelSender = adapters.channelSender ? ChannelSenderPort.assert(adapters.channelSender) : null;
+  const paymentExpiryHours = settings.paymentExpiryHours ?? 2;
+  const paymentInstructions = describePayment(settings.paymentInstructions, paymentExpiryHours);
   const pendingQuestions = PendingQuestionRepositoryPort.assert(adapters.pendingQuestions);
   const faqs = FaqRepositoryPort.assert(adapters.faqs);
   const calendar = BusinessCalendarPort.assert(adapters.calendar);
@@ -58,11 +92,25 @@ export function buildApplication({ adapters, settings }) {
   const registerUnansweredQuestion = new RegisterUnansweredQuestion({ pendingQuestionRepository: pendingQuestions, logger });
   const checkAvailability = new CheckAvailability({ productRepository: products, resolveProducts });
   const prepareOrder = new PrepareOrder({ productRepository: products });
-  const createOrder = new CreateOrder({ orderRepository: orders, businessCalendar: calendar, clock, logger });
+  const createOrder = new CreateOrder({ orderRepository: orders, businessCalendar: calendar, clock, logger, paymentInstructions });
+  const submitPaymentProof = new SubmitPaymentProof({ orderRepository: orders, logger });
+  const cancelOrder = new CancelOrder({ orderRepository: orders, logger });
+  const requestReturn = new RequestReturn({ returnRepository: returns, logger, windowDays: settings.returnWindowDays ?? 7 });
+  const expireUnpaidOrders = new ExpireUnpaidOrders({ orderRepository: orders, logger, expiryHours: paymentExpiryHours });
+  const deliverNotifications = new DeliverNotifications({ notificationRepository: notifications, channelSender, logger });
   const registerContact = new RegisterContact({ customerRepository: customers, conversationRepository: conversations });
   const updateCustomerDetails = new UpdateCustomerDetails({ customerRepository: customers });
 
+  const listCatalog = new ListCatalog({ productRepository: products });
+  const listCustomerOrders = new ListCustomerOrders({ orderRepository: orders });
+
+
   const tools = [
+    createListCatalogTool({ listCatalog }),
+    createCancelOrderTool({ cancelOrder }),
+    createRequestReturnTool({ requestReturn }),
+    createClearOrderTool(),
+    createGetMyOrdersTool({ listCustomerOrders }),
     createSearchKnowledgeTool({ searchKnowledge }),
     createCheckAvailabilityTool({ checkAvailability }),
     createSetOrderItemsTool({ prepareOrder }),
@@ -79,6 +127,7 @@ export function buildApplication({ adapters, settings }) {
     messageRepository: messages,
     agentRunner,
     registerUnansweredQuestion,
+    submitPaymentProof,
     businessCalendar: calendar,
     clock,
     logger,
@@ -88,20 +137,30 @@ export function buildApplication({ adapters, settings }) {
   const queries = {
     getConversationHistory: new GetConversationHistory({ messageRepository: messages }),
     getOrderByCode: new GetOrderByCode({ orderRepository: orders }),
+    getPaymentProof: new GetPaymentProof({ orderRepository: orders }),
+    listReturns: new ListReturns({ returnRepository: returns }),
     listPendingQuestions: new ListPendingQuestions({ pendingQuestionRepository: pendingQuestions })
   };
-  const handleMessengerEvent = adapters.channelSender
-    ? new HandleMessengerEvent({ processedEventRepository: processedEvents, processIncomingMessage, channelSender: ChannelSenderPort.assert(adapters.channelSender), logger })
+  const handleMessengerEvent = channelSender
+    ? new HandleMessengerEvent({ inboundEventRepository: inboundEvents, processIncomingMessage, channelSender, mediaDownloader: MediaDownloaderPort.assert(adapters.mediaDownloader), logger })
     : null;
+  const commands = {
+    reviewPayment: new ReviewPayment({ orderRepository: orders, logger }),
+    deliverOrder: new DeliverOrder({ orderRepository: orders }),
+    cancelOrder,
+    resolveReturn: new ResolveReturn({ returnRepository: returns, logger })
+  };
 
   return {
     processIncomingMessage,
     queries,
+    commands,
+    jobs: { expireUnpaidOrders, deliverNotifications },
     handleMessengerEvent,
     syncKnowledge,
     searchKnowledge,
     checkAvailability,
     tools,
-    repositories: { products, orders, customers, conversations, messages, processedEvents, pendingQuestions, faqs, calendar }
+    repositories: { products, orders, customers, conversations, messages, inboundEvents, returns, notifications, pendingQuestions, faqs, calendar }
   };
 }

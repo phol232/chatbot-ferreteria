@@ -20,9 +20,9 @@ export function httpConfig(overrides = {}) {
   });
 }
 
-export async function createHttpHarness({ env = {}, steps = [], readiness, overrides } = {}) {
+export async function createHttpHarness({ env = {}, steps = [], readiness, overrides, mediaDownloader } = {}) {
   const channelSender = new RecordingChannelSender();
-  const harness = await createHarness({ steps, channelSender });
+  const harness = await createHarness({ steps, channelSender, mediaDownloader });
   const config = httpConfig(env);
   const container = {
     ...harness.app,

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { MESSAGE_KINDS } from '../../../../../conversation/application/use-cases/process-incoming-message.use-case.js';
+import { MESSAGE_KINDS } from '../../../../../conversation/domain/message-kind.js';
 
 export const GET_STARTED_PAYLOAD = 'GET_STARTED';
 
@@ -11,7 +11,10 @@ function fromMessage(event) {
   const { message, sender } = event;
   if (message.is_echo) return null;
   const eventId = message.mid ?? fallbackId('message', event);
+  const image = (message.attachments ?? []).find((item) => item.type === 'image' && item.payload?.url && !item.payload.sticker_id);
+  if (image) return { eventId, senderId: sender.id, kind: MESSAGE_KINDS.IMAGE, text: '', attachmentUrl: image.payload.url };
   const text = typeof message.text === 'string' ? message.text.trim() : '';
+  if (!text && (message.attachments ?? []).some((item) => item.type === 'file')) return { eventId, senderId: sender.id, kind: MESSAGE_KINDS.FILE, text: '' };
   return { eventId, senderId: sender.id, kind: text ? MESSAGE_KINDS.TEXT : MESSAGE_KINDS.UNSUPPORTED, text };
 }
 

@@ -1,0 +1,35 @@
+{
+  "name": "15-cancelar-pedido-en-curso",
+  "turns": [
+    {
+      "user": "quiero 2 cementos",
+      "expect": {
+        "toolsInclude": [
+          "set_order_items"
+        ]
+      }
+    },
+    {
+      "user": "ya no quiero nada, cancela",
+      "expect": {
+        "toolsInclude": [
+          "clear_order"
+        ],
+        "replyExcludes": [
+          "Por ahora no cuento con la información"
+        ]
+      }
+    },
+    {
+      "user": "que tengo en mi pedido?",
+      "expect": {
+        "replyExcludes": [
+          "57\\.00"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "orders": 0
+  }
+}

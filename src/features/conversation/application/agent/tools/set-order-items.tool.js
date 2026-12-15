@@ -1,6 +1,6 @@
 import { z } from '../../../../../shared/application/validation.js';
 import { defineTool } from '../tool.js';
-import { summarizeDraft } from '../../../../orders/application/use-cases/prepare-order.use-case.js';
+import { summarizeDraft } from '../../../../orders/domain/draft-summary.js';
 
 export function createSetOrderItemsTool({ prepareOrder }) {
   return defineTool({

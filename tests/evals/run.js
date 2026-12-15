@@ -77,6 +77,12 @@ function checkFinal(expected, world) {
   if (expected.pendingQuestions !== undefined && world.store.pendingQuestions.length !== expected.pendingQuestions) {
     failures.push(`consultas pendientes: ${world.store.pendingQuestions.length}, esperadas: ${expected.pendingQuestions}`);
   }
+  if (expected.lastOrderStatus !== undefined && world.store.orders.at(-1)?.status !== expected.lastOrderStatus) {
+    failures.push(`estado del pedido: ${world.store.orders.at(-1)?.status}, esperado: ${expected.lastOrderStatus}`);
+  }
+  if (expected.returns !== undefined && world.store.returns.length !== expected.returns) {
+    failures.push(`devoluciones: ${world.store.returns.length}, esperadas: ${expected.returns}`);
+  }
   return failures;
 }
 
@@ -85,6 +91,7 @@ async function runScenario(scenario) {
   const transcript = [];
   const failures = [];
   for (const [index, turn] of scenario.turns.entries()) {
+    if (turn.action === 'deliverLastOrder') Object.assign(world.store.orders.at(-1) ?? {}, { status: 'delivered', deliveredAt: new Date() });
     const result = await app.processIncomingMessage.execute({ channel: 'api', externalId: scenario.name, text: turn.user });
     transcript.push({ user: turn.user, reply: result.reply, tools: result.toolsUsed ?? [] });
     failures.push(...checkTurn(turn.expect ?? {}, result).map((failure) => `turno ${index + 1}: ${failure}`));

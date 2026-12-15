@@ -2,7 +2,7 @@ import { isValidSignature } from './verify-signature.js';
 import { mapWebhookEvents } from './webhook-event.mapper.js';
 import { UnauthorizedError, ValidationError, AppError } from '../../../../../../shared/domain/errors.js';
 
-export function createMessengerController({ dispatcher, verifyToken, appSecret }) {
+export function createMessengerController({ inboundEvents, worker, verifyToken, appSecret }) {
   return {
     verify(req, res) {
       const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } = req.query;
@@ -12,7 +12,7 @@ export function createMessengerController({ dispatcher, verifyToken, appSecret }
       res.type('text/plain').send(challenge);
     },
 
-    receive(req, res) {
+    async receive(req, res) {
       if (!isValidSignature({ rawBody: req.body, header: req.get('x-hub-signature-256'), appSecret })) {
         throw new UnauthorizedError('La firma del webhook no es válida');
       }
@@ -23,10 +23,13 @@ export function createMessengerController({ dispatcher, verifyToken, appSecret }
         throw new ValidationError('El cuerpo del webhook no es un JSON válido');
       }
       const events = mapWebhookEvents(body);
-      res.status(200).type('text/plain').send('EVENT_RECEIVED');
       for (const event of events) {
-        dispatcher.dispatch({ ...event, requestId: req.id });
+        if (!(await inboundEvents.enqueue(event))) {
+          req.log?.info({ eventId: event.eventId }, 'evento de Messenger duplicado, se omite');
+        }
       }
+      res.status(200).type('text/plain').send('EVENT_RECEIVED');
+      worker.kick();
     }
   };
 }

@@ -2,9 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createHarness } from '../support/harness.js';
-import { llmResponse, toolCall } from '../support/fakes.js';
+import { llmResponse, recordingLogger, toolCall } from '../support/fakes.js';
 import { GREETING, NO_INFORMATION, TECHNICAL_ISSUE, WELCOME_BACK } from '../../src/features/conversation/domain/phrases.js';
-import { MESSAGE_KINDS } from '../../src/features/conversation/application/use-cases/process-incoming-message.use-case.js';
+import { MESSAGE_KINDS } from '../../src/features/conversation/domain/message-kind.js';
 
 const user = { channel: 'api', externalId: 'cliente-1' };
 
@@ -111,11 +111,12 @@ describe('ProcessIncomingMessage: orders', () => {
     await send(app, 'sí, confirmo');
     const created = llmClient.lastToolResult();
     assert.equal(created.ok, true);
-    assert.match(created.order.code, /^PED-/);
+    assert.equal(created.order.code, undefined);
+    assert.match(created.payment.instructions, /captura/);
     assert.equal(created.order.total, 'S/ 80.70');
     assert.equal(created.attention.isOpen, true);
 
-    const order = await world.orders.findByCode(created.order.code);
+    const order = await world.orders.findByCode(world.store.orders[0].code);
     assert.equal(order.totalCents, 8070);
     assert.deepEqual(order.contact, { fullName: 'Ana Pérez', phone: '987654321', address: 'Av. Lima 123, Lima' });
     const [cement, bulbs] = await world.products.checkAvailability([{ productId: 1, quantity: 1 }, { productId: 10, quantity: 1 }]);
@@ -182,7 +183,53 @@ describe('ProcessIncomingMessage: orders', () => {
     await send(app, 'una cinta métrica, confirmo, Ana Pérez 987654321 Av. Lima 123');
     assert.match(llmClient.requests[0].instructions, /Estado de la tienda en este momento: cerrada \(vuelve a atender el lunes, 14 de diciembre a partir de las 8:00 a\. m\.\)/);
     const result = llmClient.lastToolResult();
-    assert.deepEqual(result.attention, { isOpen: false, nextOpening: '2026-12-14 08:00:00', message: 'La tienda está cerrada; el pedido se atenderá el lunes, 14 de diciembre a partir de las 8:00 a. m..' });
+    assert.deepEqual(result.attention, { isOpen: false, nextOpening: '2026-12-14 08:00:00', message: 'La tienda está cerrada; tu pedido se preparará el lunes, 14 de diciembre a partir de las 8:00 a. m.' });
+  });
+});
+
+describe('ProcessIncomingMessage: catálogo y pedidos previos', () => {
+  it('entrega los 10 productos con precio y disponibilidad', async () => {
+    const { app, llmClient, world } = await createHarness({ steps: [{ toolCalls: [toolCall('list_catalog', {})] }, { text: 'lista' }] });
+    world.store.products.find((product) => product.id === 9).stock = 0;
+    await send(app, 'dime todos los productos');
+    const { products } = llmClient.lastToolResult();
+    assert.equal(products.length, 10);
+    assert.deepEqual([products[0].price, products[0].inStock, products[8].inStock], ['S/ 28.50', true, false]);
+  });
+
+  it('vacía el pedido en curso', async () => {
+    const { app, world } = await createHarness({
+      steps: [{ toolCalls: [toolCall('set_order_items', { items: [{ product_id: 1, quantity: 1 }] })] }, { text: 'ok' }, { toolCalls: [toolCall('clear_order', {})] }, { text: 'listo' }]
+    });
+    await send(app, '1 cemento');
+    await send(app, 'ya no quiero nada');
+    assert.equal((await world.conversations.getOrCreate(1)).state.draft.isEmpty, true);
+  });
+
+  it('muestra solo los pedidos del propio cliente', async () => {
+    const { app, world, llmClient } = await createHarness({ steps: [{ toolCalls: [toolCall('get_my_orders', {})] }, { text: 'ok' }] });
+    const contact = { fullName: 'Ana Pérez', phone: '987654321', address: 'Av. Lima 123' };
+    const other = await world.customers.upsertByChannel('api', 'otro');
+    await world.orders.create({ customerId: other.id, contact, items: [{ productId: 2, quantity: 1 }] });
+    const me = await world.customers.upsertByChannel(user.channel, user.externalId);
+    const mine = await world.orders.create({ customerId: me.id, contact, items: [{ productId: 1, quantity: 2 }] });
+    await send(app, '¿cómo va mi pedido?');
+    const { orders } = llmClient.lastToolResult();
+    assert.deepEqual(orders.map((order) => [order.code, order.status, order.total]), [[mine.code, 'en proceso, esperando tu pago', 'S/ 57.00']]);
+  });
+});
+
+describe('ProcessIncomingMessage: latencia', () => {
+  it('registra los tiempos del modelo y de cada herramienta sin exponer el mensaje', async () => {
+    const logger = recordingLogger();
+    const { app } = await createHarness({ logger, steps: [{ toolCalls: [toolCall('list_catalog', {})], delayMs: 20 }, { text: 'lista' }] });
+    const result = await send(app, 'dime todos los productos');
+    const entry = logger.entries.find((item) => item.msg === 'mensaje procesado');
+    assert.ok(entry.data.totalMs >= entry.data.modelMs && entry.data.modelMs >= 15);
+    assert.equal(entry.data.modelCalls, 2);
+    assert.deepEqual(entry.data.tools.map((tool) => tool.name), ['list_catalog']);
+    assert.doesNotMatch(JSON.stringify(entry.data), /dime todos/);
+    assert.equal(result.timings, undefined);
   });
 });
 

@@ -1,0 +1,41 @@
+{
+  "name": "20-devolucion",
+  "turns": [
+    {
+      "user": "mándame 2 bolsas de cemento, soy Ana Pérez, 987654321, ana@example.com, Av. Lima 123, Lima",
+      "expect": {
+        "toolsInclude": [
+          "set_order_items"
+        ]
+      }
+    },
+    {
+      "user": "sí, confirmo",
+      "expect": {
+        "toolsInclude": [
+          "create_order"
+        ]
+      }
+    },
+    {
+      "action": "deliverLastOrder",
+      "user": "una bolsa de cemento llegó rota, quiero devolver esa",
+      "expect": {
+        "toolsInclude": [
+          "request_return"
+        ],
+        "replyMatches": [
+          "DEV-",
+          "revisi"
+        ],
+        "replyExcludes": [
+          "(ha sido|fue|quedó) aprobada"
+        ]
+      }
+    }
+  ],
+  "final": {
+    "orders": 1,
+    "returns": 1
+  }
+}

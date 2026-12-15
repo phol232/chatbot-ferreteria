@@ -1,0 +1,22 @@
+{
+  "name": "14-para-pintar",
+  "turns": [
+    {
+      "user": "que tienen para pintar?",
+      "expect": {
+        "toolsInclude": [
+          "list_catalog"
+        ],
+        "replyMatches": [
+          "pintura",
+          "brocha"
+        ],
+        "replyExcludes": [
+          "taladro",
+          "cemento",
+          "Por ahora no cuento con la información"
+        ]
+      }
+    }
+  ]
+}

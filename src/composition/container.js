@@ -9,7 +9,11 @@ import { MysqlConversationRepository } from '../features/conversation/adapters/o
 import { MysqlMessageRepository } from '../features/conversation/adapters/outbound/mysql/mysql-message.repository.js';
 import { MysqlFaqRepository } from '../features/knowledge/adapters/outbound/mysql/mysql-faq.repository.js';
 import { MysqlPendingQuestionRepository } from '../features/knowledge/adapters/outbound/mysql/mysql-pending-question.repository.js';
-import { MysqlProcessedEventRepository } from '../features/channels/messenger/adapters/outbound/mysql/mysql-processed-event.repository.js';
+import { MysqlInboundEventRepository } from '../features/channels/messenger/adapters/outbound/mysql/mysql-inbound-event.repository.js';
+import { MAX_PROOF_BYTES } from '../features/orders/domain/payment-proof.js';
+import { MetaMediaDownloader } from '../features/channels/messenger/adapters/outbound/meta-media.downloader.js';
+import { MysqlReturnRepository } from '../features/returns/adapters/outbound/mysql/mysql-return.repository.js';
+import { MysqlNotificationRepository } from '../features/notifications/adapters/outbound/mysql/mysql-notification.repository.js';
 import { createQdrantClient } from '../shared/adapters/outbound/qdrant/client.js';
 import { QdrantVectorStore } from '../features/knowledge/adapters/outbound/qdrant/qdrant.vector-store.js';
 import { createOpenAIClient } from '../shared/adapters/outbound/openai/client.js';
@@ -23,16 +27,19 @@ function mysqlDatabase({ mysql }) {
   const pool = createMysqlPool(mysql);
   const lockPool = createMysqlPool({ ...mysql, poolSize: mysql.lockPoolSize });
   const routines = new MysqlRoutines(pool);
+  const products = new MysqlProductRepository(routines);
   return {
     repositories: {
-      products: new MysqlProductRepository(routines),
-      orders: new MysqlOrderRepository(routines),
+      products,
+      orders: new MysqlOrderRepository(routines, { productRepository: products }),
       customers: new MysqlCustomerRepository(routines),
       conversations: new MysqlConversationRepository(routines, { lockPool }),
       messages: new MysqlMessageRepository(routines),
       faqs: new MysqlFaqRepository(routines),
       pendingQuestions: new MysqlPendingQuestionRepository(routines),
-      processedEvents: new MysqlProcessedEventRepository(routines),
+      inboundEvents: new MysqlInboundEventRepository(routines),
+      returns: new MysqlReturnRepository(routines),
+      notifications: new MysqlNotificationRepository(routines),
       calendar: new MysqlBusinessCalendar(routines)
     },
     async ping() {
@@ -89,6 +96,7 @@ export function createContainer(config, { logger } = {}) {
       embedder: models.embedder,
       llmClient: models.llmClient,
       channelSender,
+      mediaDownloader: new MetaMediaDownloader({ maxBytes: MAX_PROOF_BYTES }),
       clock: new SystemClock({ timeZone: config.app.businessTimeZone }),
       logger: log
     },
@@ -96,6 +104,9 @@ export function createContainer(config, { logger } = {}) {
       scoreThreshold: config.qdrant.scoreThreshold,
       productScoreThreshold: config.qdrant.productScoreThreshold,
       historyLimit: config.app.historyLimit,
+      paymentInstructions: config.orders.paymentInstructions,
+      paymentExpiryHours: config.orders.paymentExpiryHours,
+      returnWindowDays: config.orders.returnWindowDays,
       agentMaxIterations: config.app.agentMaxIterations
     }
   });

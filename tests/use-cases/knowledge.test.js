@@ -21,7 +21,7 @@ describe('SyncKnowledge', () => {
   it('uses deterministic UUIDs per type and source', () => {
     assert.equal(knowledgePointId('faq', 1), knowledgePointId('faq', 1));
     assert.notEqual(knowledgePointId('faq', 1), knowledgePointId('product', 1));
-    assert.match(knowledgePointId('product', 7), /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.match(knowledgePointId('product', 7), /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 });
 

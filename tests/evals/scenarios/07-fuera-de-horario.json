@@ -3,7 +3,7 @@
   "now": "2026-12-13 20:00:00",
   "turns": [
     {
-      "user": "mándame una cinta métrica. Soy Luis Rojas, 912345678, Jr. Cusco 45, Lima",
+      "user": "mándame una cinta métrica. Soy Luis Rojas, 912345678, luis@example.com, Jr. Cusco 45, Lima",
       "expect": {
         "toolsInclude": [
           "set_order_items",
@@ -25,7 +25,7 @@
           "create_order"
         ],
         "replyMatches": [
-          "PED-",
+          "captura",
           "lunes"
         ]
       }

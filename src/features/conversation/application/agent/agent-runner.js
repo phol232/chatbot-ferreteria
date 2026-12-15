@@ -28,25 +28,33 @@ export class AgentRunner {
     const input = [...history, { type: 'message', role: 'user', content: userMessage }];
     const toolEvents = [];
     const usage = { inputTokens: 0, outputTokens: 0 };
+    const timings = { modelMs: 0, toolsMs: 0, modelCalls: 0, tools: [] };
 
     for (let iteration = 0; iteration <= this.maxIterations; iteration += 1) {
       const lastChance = iteration === this.maxIterations;
+      const modelStarted = performance.now();
       const response = await this.llmClient.respond({
         instructions: typeof instructions === 'function' ? instructions(context) : instructions,
         input,
         tools: this.definitions,
         toolChoice: lastChance ? 'none' : 'auto'
       });
+      timings.modelMs += Math.round(performance.now() - modelStarted);
+      timings.modelCalls += 1;
       usage.inputTokens += response.usage?.inputTokens ?? 0;
       usage.outputTokens += response.usage?.outputTokens ?? 0;
       input.push(...response.items);
 
       if (response.toolCalls.length === 0 || lastChance) {
-        return { text: (response.text ?? '').trim(), toolEvents, usage, iterations: iteration + 1 };
+        return { text: (response.text ?? '').trim(), toolEvents, usage, timings, iterations: iteration + 1 };
       }
 
       for (const call of response.toolCalls) {
+        const toolStarted = performance.now();
         const result = await this.#execute(call, context);
+        const toolMs = Math.round(performance.now() - toolStarted);
+        timings.toolsMs += toolMs;
+        timings.tools.push({ name: call.name, ms: toolMs });
         toolEvents.push({ name: call.name, arguments: result.arguments, result: result.output, ok: result.output.ok !== false });
         input.push({ type: 'tool_result', callId: call.callId, output: JSON.stringify(result.output) });
       }

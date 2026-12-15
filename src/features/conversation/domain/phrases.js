@@ -6,6 +6,7 @@ export const NO_STOCK = 'no se tiene stock disponible en este momento';
 
 export const TECHNICAL_ISSUE = 'Disculpa, tuve un inconveniente técnico y no pude procesar tu mensaje. ¿Podrías intentarlo nuevamente en unos minutos?';
 
+export const NOT_A_PHOTO = 'Recibí un archivo, pero la captura de pago debe ser una foto o una captura de pantalla en formato JPG, PNG o WEBP. No se aceptan PDF ni otros formatos. ¿Puedes enviarla como imagen?';
 export const UNSUPPORTED_MESSAGE = 'Por ahora solo puedo leer mensajes de texto. ¿Me cuentas por escrito en qué puedo ayudarte?';
 
 export const WELCOME_BACK = '¡Hola de nuevo! ¿En qué puedo ayudarte hoy?';

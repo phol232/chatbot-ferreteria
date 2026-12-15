@@ -32,7 +32,7 @@ describe('API HTTP', () => {
     assert.deepEqual(invalid.body.error.details.map((issue) => issue.campo), ['body.userId', 'body.message']);
     const broken = await request(app).post('/api/v1/chat').set(auth).set('content-type', 'application/json').send('{mal').expect(400);
     assert.equal(broken.body.error.code, 'INVALID_JSON');
-    await request(app).post('/api/v1/chat').set(auth).send({ userId: 'u', message: 'x'.repeat(20_000) }).expect(413);
+    await request(app).post('/api/v1/chat').set(auth).send({ userId: 'u', message: 'x'.repeat(9_000_000) }).expect(413);
   });
 
   it('conversa y permite consultar el historial, el pedido y las preguntas pendientes', async () => {
@@ -55,7 +55,10 @@ describe('API HTTP', () => {
 
     const history = await request(app).get('/api/v1/conversations/cliente/messages?limit=200').set(auth).expect(200);
     const created = history.body.messages.find((message) => message.toolName === 'create_order');
-    const { code } = JSON.parse(created.content).order;
+    assert.equal(JSON.parse(created.content).order.code, undefined);
+    const PNG = 'iVBORw0KGgo=';
+    const paid = await request(app).post('/api/v1/chat').set(auth).send({ userId: 'cliente', imageBase64: PNG }).expect(200);
+    const [code] = paid.body.reply.match(/PED-\d{6}-[0-9A-F]{4}/);
 
     const found = await request(app).get(`/api/v1/orders/${code}`).set(auth).expect(200);
     assert.equal(found.body.total, 'S/ 57.00');
